@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VoltGrid / EV OS — EV Charging Station Management System</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Navigation Bar -->
+    <header class="topbar">
+      <div class="brand-group">
+        <div class="brand-pill">
+          <span class="brand-plus">+</span>
+          <span class="brand-name">VoltGrid</span>
+          <span class="brand-divider">/</span>
+          <span class="brand-sub">EV OS</span>
+        </div>
+        <span class="db-status-pill" id="dbStatusPill">
+          <span class="status-dot"></span>
+          <span>MySQL Live</span>
+        </span>
+      </div>
+
+      <div class="kpi-strip" id="kpiStrip">
+        <div class="kpi-chip">
+          <span class="kpi-label">Stations</span>
+          <span class="kpi-value" id="kpiStations">—</span>
+        </div>
+        <div class="kpi-chip">
+          <span class="kpi-label">Active Chargers</span>
+          <span class="kpi-value" id="kpiChargers">—</span>
+        </div>
+        <div class="kpi-chip kpi-peak">
+          <span class="kpi-label">Peak Multiplier</span>
+          <span class="kpi-value" id="kpiPeakMult">1.5x</span>
+        </div>
+        <div class="kpi-chip">
+          <span class="kpi-label">Total Revenue</span>
+          <span class="kpi-value" id="kpiRevenue">₹0</span>
+        </div>
+      </div>
+
+      <nav class="view-switcher" role="tablist" aria-label="Dashboard Views">
+        <button class="switch-btn active" id="tabDashboard" data-view="dashboard" role="tab" aria-selected="true">
+          Dashboard &amp; Booking
+        </button>
+        <button class="switch-btn" id="tabSqlRunner" data-view="sql-runner" role="tab" aria-selected="false">
+          Viva SQL Runner
+        </button>
+      </nav>
+    </header>
+
+    <!-- Global Alert Banner (Hidden unless error/notice) -->
+    <div class="alert-banner hidden" id="globalAlert">
+      <span id="globalAlertText"></span>
+      <button class="alert-close" id="globalAlertClose" aria-label="Dismiss">&times;</button>
+    </div>
+
+    <!-- VIEW 1: 3-Column Bento Grid Dashboard -->
+    <main class="bento-grid" id="viewDashboard">
+      <!-- LEFT COLUMN: Stations + Slot Booking Form -->
+      <section class="col-left">
+        <!-- Station & Charger Availability Card -->
+        <article class="bento-card">
+          <div class="card-head">
+            <div>
+              <p class="eyebrow">Infrastructure</p>
+              <h2>Station &amp; Charger Availability</h2>
+            </div>
+            <span class="pill-badge pill-mint" id="availableCountBadge">0 Available</span>
+          </div>
+          <div class="station-list" id="stationList">
+            <div class="empty-state">Loading stations from MySQL...</div>
+          </div>
+        </article>
+
+        <!-- Book a Charging Slot Card -->
+        <article class="bento-card">
+          <div class="card-head">
+            <div>
+              <p class="eyebrow">Slot Reservation</p>
+              <h2>Book a Charging Slot</h2>
+            </div>
+            <span class="pill-badge pill-neutral">BOOKING</span>
+          </div>
+
+          <form id="bookingForm" class="booking-form">
+            <div class="form-field">
+              <label for="bookingVehicle">Customer &amp; Vehicle</label>
+              <select id="bookingVehicle" required>
+                <option value="">Select customer vehicle...</option>
+              </select>
+            </div>
+
+            <div class="form-field">
+              <label for="bookingCharger">Station &amp; Charger Point</label>
+              <select id="bookingCharger" required>
+                <option value="">Select charging point...</option>
+              </select>
+            </div>
+
+            <div class="form-field">
+              <label for="bookingSlotStart">Slot Start Date &amp; Time</label>
+              <input type="datetime-local" id="bookingSlotStart" required />
+            </div>
+
+            <div class="preset-row">
+              <span class="preset-label">Quick Viva Presets:</span>
+              <div class="preset-buttons">
+                <button type="button" class="preset-btn preset-offpeak" id="presetOffPeak">
+                  10:30 AM (Off-Peak)
+                </button>
+                <button type="button" class="preset-btn preset-peak" id="presetPeak">
+                  07:30 PM (Peak 1.5x)
+                </button>
+              </div>
+            </div>
+
+            <div class="slot-preview-bar" id="slotPreviewBar">
+              <span class="slot-preview-dot"></span>
+              <span id="slotPreviewText">Select a time to preview tariff tier</span>
+            </div>
+
+            <button type="submit" class="btn-primary-pill" id="bookingSubmitBtn">
+              Confirm Slot Booking
+            </button>
+          </form>
+        </article>
+      </section>
+
+      <!-- CENTER COLUMN: Radial Gauge, 24h Peak Timeline, Revenue Chart -->
+      <section class="col-center">
+        <!-- Hero Circular Radial Gauge Card -->
+        <article class="bento-card hero-gauge-card">
+          <div class="card-head">
+            <div>
+              <p class="eyebrow">Tariff &amp; Load Telemetry</p>
+              <h2>Peak-Hour Revenue Share</h2>
+            </div>
+            <span class="pill-badge pill-peach" id="peakWindowBadge">6 PM – 10 PM Peak</span>
+          </div>
+
+          <div class="gauge-wrap">
+            <div class="radial-gauge">
+              <svg viewBox="0 0 220 220" class="gauge-svg" aria-hidden="true">
+                <defs>
+                  <linearGradient id="sageRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#A8BCA9" />
+                    <stop offset="100%" stop-color="#6E806F" />
+                  </linearGradient>
+                  <filter id="ringGlow" x="-20%" y="-20%" width="140%" height="140%">
+                    <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#8FA691" flood-opacity="0.35" />
+                  </filter>
+                </defs>
+                <circle class="gauge-track" cx="110" cy="110" r="88" />
+                <circle
+                  class="gauge-progress"
+                  id="gaugeProgressCircle"
+                  cx="110"
+                  cy="110"
+                  r="88"
+                  stroke="url(#sageRingGrad)"
+                  filter="url(#ringGlow)"
+                />
+              </svg>
+              <div class="gauge-center">
+                <span class="gauge-percent tabular-num" id="gaugeValue">0%</span>
+                <span class="gauge-caption" id="gaugeCaption">Peak Revenue Share</span>
+              </div>
+            </div>
+
+            <div class="gauge-metrics">
+              <div class="mini-metric">
+                <span class="mini-label">Total Energy</span>
+                <span class="mini-val tabular-num" id="metricTotalKwh">0 kWh</span>
+              </div>
+              <div class="mini-metric">
+                <span class="mini-label">Peak Sessions</span>
+                <span class="mini-val tabular-num" id="metricPeakShare">0 / 0</span>
+              </div>
+              <div class="mini-metric">
+                <span class="mini-label">Active Bookings</span>
+                <span class="mini-val tabular-num" id="metricActiveBookings">0</span>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- 24-Hour Peak Window Timeline Card -->
+        <article class="bento-card timeline-card">
+          <div class="card-head">
+            <div>
+              <p class="eyebrow">Dynamic Tariff Schedule</p>
+              <h2>24-Hour Peak Window Timeline</h2>
+            </div>
+            <div class="timeline-legend">
+              <span class="legend-item"><i class="dot-sage"></i>Off-Peak 1.0x</span>
+              <span class="legend-item"><i class="dot-terracotta"></i>Peak 1.5x (18:00–22:00)</span>
+            </div>
+          </div>
+          <div class="timeline-bars" id="timelineBars" aria-label="24-hour booking distribution"></div>
+          <div class="timeline-axis">
+            <span>00:00</span>
+            <span>06:00</span>
+            <span>12:00</span>
+            <span class="axis-peak">18:00 – 22:00 Peak</span>
+            <span>23:00</span>
+          </div>
+        </article>
+
+        <!-- Chart.js Station Revenue Chart Card -->
+        <article class="bento-card chart-card">
+          <div class="card-head">
+            <div>
+              <p class="eyebrow">vw_station_summary</p>
+              <h2>Revenue by Charging Station</h2>
+            </div>
+            <span class="pill-badge pill-mint" id="chartSessionsBadge">0 Sessions</span>
+          </div>
+          <div class="chart-container">
+            <canvas id="stationRevenueChart"></canvas>
+          </div>
+        </article>
+      </section>
+
+      <!-- RIGHT COLUMN: Deep Sage Green Dynamic Peak-Hour Billing Engine -->
+      <aside class="col-right">
+        <article class="sage-hero-card">
+          <div class="sage-head">
+            <div>
+              <p class="sage-eyebrow">MySQL Trigger Engine</p>
+              <h2>Dynamic Peak-Hour Billing</h2>
+            </div>
+            <span class="sage-trigger-chip">trg_calculate_dynamic_bill</span>
+          </div>
+
+          <p class="sage-subtitle">
+            Complete an active booking below. Inserting into <code>CHARGING_SESSION</code> fires the MySQL
+            <code>BEFORE INSERT</code> trigger to evaluate peak hours and compute the final bill.
+          </p>
+
+          <form id="sessionForm" class="sage-form">
+            <div class="sage-field">
+              <label for="sessionBookingSelect">Active Booking Slot</label>
+              <select id="sessionBookingSelect" required>
+                <option value="">No active bookings available</option>
+              </select>
+            </div>
+
+            <div class="sage-field">
+              <label for="sessionUnitsInput">Energy Consumed (units_kwh)</label>
+              <div class="kwh-input-row">
+                <input
+                  type="number"
+                  id="sessionUnitsInput"
+                  min="0.5"
+                  max="500"
+                  step="0.1"
+                  value="30"
+                  placeholder="e.g. 35.5"
+                  required
+                />
+                <div class="kwh-quick-chips">
+                  <button type="button" class="kwh-chip" data-kwh="20">20</button>
+                  <button type="button" class="kwh-chip" data-kwh="35">35</button>
+                  <button type="button" class="kwh-chip" data-kwh="50">50</button>
+                </div>
+              </div>
+            </div>
+
+            <button type="submit" class="sage-submit-btn" id="sessionSubmitBtn">
+              Complete Session &amp; Run Trigger
+            </button>
+          </form>
+
+          <!-- Trigger Output Frosted Tiles -->
+          <div class="billing-result-panel" id="billingResultPanel">
+            <div class="billing-result-header">
+              <span id="billingResultTitle">Live Trigger Breakdown</span>
+              <span class="pill-badge pill-mint" id="billingPeakBadge">READY</span>
+            </div>
+
+            <div class="frosted-grid">
+              <div class="frosted-tile">
+                <span class="tile-label">Base Rate</span>
+                <span class="tile-value tabular-num" id="resBaseRate">—</span>
+              </div>
+              <div class="frosted-tile">
+                <span class="tile-label">Multiplier</span>
+                <span class="tile-value tabular-num" id="resMultiplier">—</span>
+              </div>
+              <div class="frosted-tile frosted-tile-wide">
+                <div class="tile-wide-left">
+                  <span class="tile-label">Trigger-Computed Total Cost</span>
+                  <span class="tile-sub" id="resFormula">Select a booking &amp; complete session</span>
+                </div>
+                <span class="tile-total tabular-num" id="resTotalCost">₹0.00</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Recent Session Receipts -->
+          <div class="receipts-section">
+            <div class="receipts-head">
+              <h3>Recent Session Receipts</h3>
+              <span id="receiptsCount" class="receipts-count">0</span>
+            </div>
+            <div class="receipts-list" id="receiptsList">
+              <div class="sage-empty">Loading receipts...</div>
+            </div>
+          </div>
+        </article>
+      </aside>
+    </main>
+
+    <!-- VIEW 2: Viva SQL Query Runner -->
+    <section class="sql-runner-view hidden" id="viewSqlRunner">
+      <article class="bento-card sql-selector-card">
+        <div class="card-head">
+          <div>
+            <p class="eyebrow">DBMS Viva Demonstration</p>
+            <h2>10 Core SQL Queries — Live MySQL Execution</h2>
+          </div>
+          <span class="pill-badge pill-mint">ev_simple_db</span>
+        </div>
+
+        <div class="query-pill-grid" id="queryPillGrid">
+          <button class="query-pill active" data-qid="1">Q1 · 4-Table Join</button>
+          <button class="query-pill" data-qid="2">Q2 · Group By &amp; Having</button>
+          <button class="query-pill" data-qid="3">Q3 · Scalar Subquery</button>
+          <button class="query-pill" data-qid="4">Q4 · Anti-Join (NOT IN)</button>
+          <button class="query-pill" data-qid="5">Q5 · Case When Breakdown</button>
+          <button class="query-pill" data-qid="6">Q6 · Left Join + Coalesce</button>
+          <button class="query-pill" data-qid="7">Q7 · View Summary</button>
+          <button class="query-pill" data-qid="8">Q8 · Weak Entity Key</button>
+          <button class="query-pill" data-qid="9">Q9 · Hour Extraction</button>
+          <button class="query-pill" data-qid="10">Q10 · Correlated Exists</button>
+        </div>
+      </article>
+
+      <div class="sql-output-grid">
+        <article class="bento-card sql-code-card">
+          <div class="card-head">
+            <div>
+              <p class="eyebrow" id="sqlQueryIdLabel">QUERY 1</p>
+              <h2 id="sqlQueryTitle">Select a query above</h2>
+            </div>
+            <button class="btn-secondary-pill" id="copySqlBtn" type="button">Copy SQL</button>
+          </div>
+          <p class="sql-desc" id="sqlQueryDesc"></p>
+          <pre class="sql-pre"><code id="sqlCodeBlock">SELECT ...</code></pre>
+        </article>
+
+        <article class="bento-card sql-table-card">
+          <div class="card-head">
+            <div>
+              <p class="eyebrow">Live Result Set</p>
+              <h2>Query Output</h2>
+            </div>
+            <span class="pill-badge pill-neutral" id="sqlRowCountBadge">0 rows</span>
+          </div>
+          <div class="table-scroll" id="sqlResultTableWrap">
+            <div class="empty-state">Click any query pill to run against MySQL.</div>
+          </div>
+        </article>
+      </div>
+    </section>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
