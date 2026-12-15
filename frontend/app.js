@@ -1,29 +1,32 @@
 const API_BASE = '';
 
 let dashboardData = null;
-let revenueChart = null;
 let activeQueryId = 1;
 
-// DOM References
-const dbStatusPill = document.getElementById('dbStatusPill');
+// DOM Elements
+const tabDashboard = document.getElementById('tabDashboard');
+const tabSqlRunner = document.getElementById('tabSqlRunner');
+const tabEntities = document.getElementById('tabEntities');
+const viewDashboard = document.getElementById('viewDashboard');
+const viewSqlRunner = document.getElementById('viewSqlRunner');
+const viewEntities = document.getElementById('viewEntities');
+
 const globalAlert = document.getElementById('globalAlert');
 const globalAlertText = document.getElementById('globalAlertText');
 const globalAlertClose = document.getElementById('globalAlertClose');
 
-const tabDashboard = document.getElementById('tabDashboard');
-const tabSqlRunner = document.getElementById('tabSqlRunner');
-const viewDashboard = document.getElementById('viewDashboard');
-const viewSqlRunner = document.getElementById('viewSqlRunner');
-
-// KPIs
 const kpiStations = document.getElementById('kpiStations');
 const kpiChargers = document.getElementById('kpiChargers');
-const kpiPeakMult = document.getElementById('kpiPeakMult');
+const kpiBookings = document.getElementById('kpiBookings');
 const kpiRevenue = document.getElementById('kpiRevenue');
 
-// Left Column
-const stationList = document.getElementById('stationList');
 const availableCountBadge = document.getElementById('availableCountBadge');
+const stationList = document.getElementById('stationList');
+const customerCountBadge = document.getElementById('customerCountBadge');
+const customerList = document.getElementById('customerList');
+const activeBookingsBadge = document.getElementById('activeBookingsBadge');
+const activeBookingsList = document.getElementById('activeBookingsList');
+
 const bookingForm = document.getElementById('bookingForm');
 const bookingVehicle = document.getElementById('bookingVehicle');
 const bookingCharger = document.getElementById('bookingCharger');
@@ -32,30 +35,25 @@ const presetOffPeak = document.getElementById('presetOffPeak');
 const presetPeak = document.getElementById('presetPeak');
 const slotPreviewBar = document.getElementById('slotPreviewBar');
 const slotPreviewText = document.getElementById('slotPreviewText');
+const bookingSubmitBtn = document.getElementById('bookingSubmitBtn');
 
-// Center Column
-const gaugeProgressCircle = document.getElementById('gaugeProgressCircle');
-const gaugeValue = document.getElementById('gaugeValue');
-const metricTotalKwh = document.getElementById('metricTotalKwh');
-const metricPeakShare = document.getElementById('metricPeakShare');
-const metricActiveBookings = document.getElementById('metricActiveBookings');
-const timelineBars = document.getElementById('timelineBars');
-const chartSessionsBadge = document.getElementById('chartSessionsBadge');
+const toggleRegisterBtn = document.getElementById('toggleRegisterBtn');
+const cancelRegisterBtn = document.getElementById('cancelRegisterBtn');
+const registerPanel = document.getElementById('registerPanel');
+const submitRegisterBtn = document.getElementById('submitRegisterBtn');
 
-// Right Column (Deep Sage Dynamic Billing Engine)
 const sessionForm = document.getElementById('sessionForm');
-const sessionBookingSelect = document.getElementById('sessionBookingSelect');
-const sessionUnitsInput = document.getElementById('sessionUnitsInput');
-const billingResultTitle = document.getElementById('billingResultTitle');
-const billingPeakBadge = document.getElementById('billingPeakBadge');
+const sessionBooking = document.getElementById('sessionBooking');
+const sessionUnits = document.getElementById('sessionUnits');
+const sessionSubmitBtn = document.getElementById('sessionSubmitBtn');
+const triggerResultBadge = document.getElementById('triggerResultBadge');
 const resBaseRate = document.getElementById('resBaseRate');
 const resMultiplier = document.getElementById('resMultiplier');
 const resFormula = document.getElementById('resFormula');
 const resTotalCost = document.getElementById('resTotalCost');
-const receiptsList = document.getElementById('receiptsList');
 const receiptsCount = document.getElementById('receiptsCount');
+const receiptsList = document.getElementById('receiptsList');
 
-// SQL Runner View
 const queryPillGrid = document.getElementById('queryPillGrid');
 const sqlQueryIdLabel = document.getElementById('sqlQueryIdLabel');
 const sqlQueryTitle = document.getElementById('sqlQueryTitle');
@@ -63,36 +61,28 @@ const sqlQueryDesc = document.getElementById('sqlQueryDesc');
 const sqlCodeBlock = document.getElementById('sqlCodeBlock');
 const sqlRowCountBadge = document.getElementById('sqlRowCountBadge');
 const sqlResultTableWrap = document.getElementById('sqlResultTableWrap');
+const runSqlBtn = document.getElementById('runSqlBtn');
 const copySqlBtn = document.getElementById('copySqlBtn');
 
 // ============================================================================
-// Utilities
+// Helpers
 // ============================================================================
-
-function showAlert(message, type = 'error') {
-  globalAlertText.textContent = message;
-  globalAlert.classList.remove('hidden', 'success');
-  if (type === 'success') {
-    globalAlert.classList.add('success');
-  }
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
-function hideAlert() {
-  globalAlert.classList.add('hidden');
+function formatINR(val) {
+  return `₹${Number(val || 0).toFixed(2)}`;
 }
 
-function formatINR(value) {
-  const num = Number(value || 0);
-  return '₹' + num.toLocaleString('en-IN', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
-  });
-}
-
-function formatDateTime(dateInput) {
-  if (!dateInput) return '—';
-  const d = new Date(dateInput);
-  if (Number.isNaN(d.getTime())) return String(dateInput);
+function formatDateTime(val) {
+  if (!val) return '—';
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return String(val);
   return d.toLocaleString('en-IN', {
     day: '2-digit',
     month: 'short',
@@ -102,161 +92,233 @@ function formatDateTime(dateInput) {
   });
 }
 
-function toLocalInputValue(dateObj) {
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${dateObj.getFullYear()}-${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())}T${pad(dateObj.getHours())}:${pad(dateObj.getMinutes())}`;
+function showAlert(msg) {
+  globalAlertText.textContent = msg;
+  globalAlert.classList.remove('hidden');
 }
 
-function escapeHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+function hideAlert() {
+  globalAlert.classList.add('hidden');
 }
+
+globalAlertClose.addEventListener('click', hideAlert);
 
 // ============================================================================
 // View Switching
 // ============================================================================
+function switchView(view) {
+  const isDash = view === 'dashboard';
+  const isSql = view === 'sql-runner';
+  const isEnt = view === 'entities';
+  tabDashboard.classList.toggle('active', isDash);
+  tabSqlRunner.classList.toggle('active', isSql);
+  if (tabEntities) tabEntities.classList.toggle('active', isEnt);
 
-function switchView(viewName) {
-  const isDashboard = viewName === 'dashboard';
-  tabDashboard.classList.toggle('active', isDashboard);
-  tabSqlRunner.classList.toggle('active', !isDashboard);
-  tabDashboard.setAttribute('aria-selected', String(isDashboard));
-  tabSqlRunner.setAttribute('aria-selected', String(!isDashboard));
+  viewDashboard.classList.toggle('hidden', !isDash);
+  const bottomGrid = document.querySelector('.bottom-three-grid');
+  if (bottomGrid) bottomGrid.classList.toggle('hidden', !isDash);
+  viewSqlRunner.classList.toggle('hidden', !isSql);
+  if (viewEntities) viewEntities.classList.toggle('hidden', !isEnt);
 
-  viewDashboard.classList.toggle('hidden', !isDashboard);
-  viewSqlRunner.classList.toggle('hidden', isDashboard);
-
-  if (!isDashboard) {
-    runVivaQuery(activeQueryId);
+  if (isSql) {
+    runVivaQuery(activeQueryId || 1);
   }
 }
 
 tabDashboard.addEventListener('click', () => switchView('dashboard'));
 tabSqlRunner.addEventListener('click', () => switchView('sql-runner'));
-globalAlertClose.addEventListener('click', hideAlert);
+if (tabEntities) tabEntities.addEventListener('click', () => switchView('entities'));
 
 // ============================================================================
-// Load Dashboard Data
+// Fetch & Render Dashboard
 // ============================================================================
-
-async function loadDashboard() {
+async function fetchDashboard() {
   try {
     const res = await fetch(`${API_BASE}/api/dashboard`);
-    if (!res.ok) {
-      const errData = await res.json().catch(() => ({}));
-      throw new Error(errData.error || `HTTP ${res.status}`);
-    }
-    dashboardData = await res.json();
-    dbStatusPill.classList.remove('offline');
-    dbStatusPill.innerHTML = '<span class="status-dot"></span><span>MySQL Live</span>';
-
-    renderKPIs(dashboardData);
-    renderStations(dashboardData);
-    populateBookingDropdowns(dashboardData);
-    renderGaugeAndMetrics(dashboardData);
-    renderTimeline(dashboardData);
-    renderStationRevenueChart(dashboardData);
-    populateSessionBookingSelect(dashboardData);
-    renderReceipts(dashboardData);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Failed to load dashboard');
+    dashboardData = data;
+    renderDashboard(data);
   } catch (err) {
-    dbStatusPill.classList.add('offline');
-    dbStatusPill.innerHTML = '<span class="status-dot"></span><span>DB Offline</span>';
-    showAlert(`Unable to connect to MySQL backend: ${err.message}. Check database.sql & backend/server.js password.`);
+    showAlert(err.message);
   }
 }
 
-function renderKPIs(data) {
-  const totalStations = data.stations.length;
-  const availablePoints = data.chargingPoints.filter((p) => p.status === 'Available').length;
-  const totalPoints = data.chargingPoints.length;
-  const totalRevenue = data.stations.reduce((sum, s) => sum + Number(s.total_revenue || 0), 0);
-  const peakMult = data.stations[0]?.peak_multiplier ?? 1.5;
+function renderDashboard(data) {
+  renderKpis(data);
+  renderStations(data);
+  renderCustomers(data);
+  renderActiveBookings(data);
+  populateBookingDropdowns(data);
+  populateSessionDropdown(data);
+  renderReceipts(data);
+}
 
-  kpiStations.textContent = String(totalStations);
-  kpiChargers.textContent = `${availablePoints} / ${totalPoints}`;
-  kpiPeakMult.textContent = `${Number(peakMult).toFixed(1)}x`;
-  kpiRevenue.textContent = formatINR(totalRevenue);
+function renderKpis(data) {
+  const stations = data.stations || [];
+  const points = data.chargingPoints || [];
+  const bookings = data.activeBookings || [];
+  const sessions = data.completedSessions || [];
+
+  const available = points.filter((p) => p.status === 'Available').length;
+  const totalRev = sessions.reduce((sum, s) => sum + Number(s.total_cost || 0), 0);
+
+  kpiStations.textContent = stations.length;
+  kpiChargers.textContent = `${available} / ${points.length}`;
+  kpiBookings.textContent = bookings.length;
+  kpiRevenue.textContent = formatINR(totalRev);
+  availableCountBadge.textContent = `${available} Available`;
 }
 
 function renderStations(data) {
-  const { stations, chargingPoints } = data;
-  const availableCount = chargingPoints.filter((p) => p.status === 'Available').length;
-  availableCountBadge.textContent = `${availableCount} Available`;
+  const stations = data.stations || [];
+  const points = data.chargingPoints || [];
 
-  if (!stations.length) {
+  if (stations.length === 0) {
     stationList.innerHTML = '<div class="empty-state">No stations found.</div>';
     return;
   }
 
   stationList.innerHTML = stations
     .map((st) => {
-      const points = chargingPoints.filter((cp) => cp.station_id === st.station_id);
-      const pointsHtml = points
+      const stPoints = points.filter((p) => p.station_id === st.station_id);
+      const chips = stPoints
         .map((cp) => {
-          const isMaint = cp.status === 'Maintenance';
-          const pillClass =
+          const statusClass =
             cp.status === 'Available'
-              ? 'pill-mint'
+              ? 'charger-available'
               : cp.status === 'Occupied'
-              ? 'pill-peach'
-              : 'pill-neutral';
+              ? 'charger-occupied'
+              : 'charger-maint';
+          const clickable = cp.status === 'Available' ? 'data-select-charger="' + cp.station_id + '|' + cp.point_no + '"' : '';
           return `
-            <button
-              type="button"
-              class="point-chip ${isMaint ? 'disabled' : ''}"
-              data-station="${cp.station_id}"
-              data-point="${cp.point_no}"
-              ${isMaint ? 'disabled' : ''}
-              title="${isMaint ? 'Under Maintenance' : 'Click to select for booking'}"
-            >
-              <span class="point-meta">P${cp.point_no} · ${cp.power_kw}kW</span>
-              <span class="pill-badge ${pillClass}">${escapeHtml(cp.status)}</span>
+            <button type="button" class="charger-chip ${statusClass}" ${clickable}>
+              <span>P${cp.point_no} · ${cp.power_kw}kW</span>
+              <span class="charger-status">${cp.status}</span>
             </button>
           `;
         })
         .join('');
 
       return `
-        <div class="station-item">
+        <div class="station-card">
           <div class="station-top">
             <div>
               <div class="station-name">${escapeHtml(st.station_name)}</div>
               <div class="station-loc">${escapeHtml(st.location)}</div>
             </div>
-            <span class="station-rate tabular-num">₹${Number(st.base_rate_per_kwh).toFixed(2)}/kWh</span>
+            <div style="text-align:right;">
+              <span class="rate-pill">${formatINR(st.base_rate_per_kwh)}/kWh</span>
+              <div style="font-size:0.7rem; color:#b45309; margin-top:4px; font-weight:600;">${Number(st.peak_multiplier || 1.5).toFixed(1)}x Peak · 18:00–22:00</div>
+            </div>
           </div>
-          <div class="point-chips">${pointsHtml}</div>
+          <div class="charger-row">${chips}</div>
         </div>
       `;
     })
     .join('');
 
-  stationList.querySelectorAll('.point-chip:not(.disabled)').forEach((btn) => {
+  stationList.querySelectorAll('[data-select-charger]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const value = `${btn.dataset.station}|${btn.dataset.point}`;
-      bookingCharger.value = value;
+      bookingCharger.value = btn.getAttribute('data-select-charger');
       bookingCharger.focus();
+    });
+  });
+}
+
+function renderCustomers(data) {
+  const vehicles = data.vehicles || [];
+  customerCountBadge.textContent = vehicles.length;
+
+  const footer = document.getElementById('customerSummaryFooter');
+  if (footer) {
+    const connectors = [...new Set(vehicles.map((v) => v.connector_type).filter(Boolean))];
+    footer.innerHTML = `
+      <span><strong>${vehicles.length}</strong> registered vehicle${vehicles.length === 1 ? '' : 's'}</span>
+      <span>Connectors: <strong>${connectors.length ? connectors.join(', ') : '—'}</strong></span>
+    `;
+  }
+
+  if (vehicles.length === 0) {
+    customerList.innerHTML = '<div class="empty-state">No customers registered yet.</div>';
+    return;
+  }
+
+  customerList.innerHTML = vehicles
+    .map(
+      (v) => `
+      <div class="mini-item">
+        <div>
+          <div class="mini-item-title">
+            ${escapeHtml(v.customer_name)}
+            <span style="font-size:0.68rem; font-weight:600; background:#e6f2ea; color:#166534; padding:2px 6px; border-radius:999px; margin-left:4px;">${escapeHtml(v.connector_type)}</span>
+          </div>
+          <div class="mini-item-sub">${escapeHtml(v.model)} · ${escapeHtml(v.plate_number)}</div>
+          <div class="mini-item-sub">${escapeHtml(v.city || 'Bengaluru')} ${v.pincode ? '· ' + escapeHtml(v.pincode) : ''} · ${Number(v.completed_sessions || 0)} sessions (${formatINR(v.total_spend || 0)})</div>
+        </div>
+        <button type="button" class="btn-mini" data-select-vehicle="${v.customer_id}|${escapeHtml(v.plate_number)}">Select</button>
+      </div>
+    `
+    )
+    .join('');
+
+  customerList.querySelectorAll('[data-select-vehicle]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      bookingVehicle.value = btn.getAttribute('data-select-vehicle');
+      bookingVehicle.focus();
+    });
+  });
+}
+
+function renderActiveBookings(data) {
+  const bookings = data.activeBookings || [];
+  activeBookingsBadge.textContent = bookings.length;
+
+  if (bookings.length === 0) {
+    activeBookingsList.innerHTML = '<div class="empty-state">No active bookings yet. Book a slot above!</div>';
+    return;
+  }
+
+  activeBookingsList.innerHTML = bookings
+    .map(
+      (b) => `
+      <div class="mini-item">
+        <div>
+          <div class="mini-item-title">#${b.booking_id} · ${escapeHtml(b.customer_name)} (${escapeHtml(b.plate_number)})</div>
+          <div class="mini-item-sub">${escapeHtml(b.station_name)} P${b.point_no} · ${formatDateTime(b.slot_start)} ${b.is_peak_slot ? '· Peak 1.5x' : '· Off-Peak'}</div>
+        </div>
+        <button type="button" class="btn-mini" data-bill-booking="${b.booking_id}">Bill</button>
+      </div>
+    `
+    )
+    .join('');
+
+  activeBookingsList.querySelectorAll('[data-bill-booking]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      sessionBooking.value = btn.getAttribute('data-bill-booking');
+      sessionUnits.focus();
     });
   });
 }
 
 function populateBookingDropdowns(data) {
   const prevVehicle = bookingVehicle.value;
-  bookingVehicle.innerHTML = data.vehicles
-    .map(
-      (v) =>
-        `<option value="${v.customer_id}|${escapeHtml(v.plate_number)}">${escapeHtml(v.customer_name)} — ${escapeHtml(v.model)} (${escapeHtml(v.plate_number)} · ${escapeHtml(v.connector_type)})</option>`
-    )
-    .join('');
-  if (prevVehicle && [...bookingVehicle.options].some((o) => o.value === prevVehicle)) {
-    bookingVehicle.value = prevVehicle;
+  if (!data.vehicles || data.vehicles.length === 0) {
+    bookingVehicle.innerHTML = '<option value="">No registered customers — click + Register New</option>';
+  } else {
+    bookingVehicle.innerHTML = data.vehicles
+      .map(
+        (v) =>
+          `<option value="${v.customer_id}|${escapeHtml(v.plate_number)}">${escapeHtml(v.customer_name)} — ${escapeHtml(v.model)} (${escapeHtml(v.plate_number)})</option>`
+      )
+      .join('');
+    if (prevVehicle && [...bookingVehicle.options].some((o) => o.value === prevVehicle)) {
+      bookingVehicle.value = prevVehicle;
+    }
   }
 
   const prevCharger = bookingCharger.value;
-  bookingCharger.innerHTML = data.chargingPoints
+  bookingCharger.innerHTML = (data.chargingPoints || [])
     .map((cp) => {
       const disabled = cp.status === 'Maintenance' ? 'disabled' : '';
       return `<option value="${cp.station_id}|${cp.point_no}" ${disabled}>${escapeHtml(cp.station_name)} — Point #${cp.point_no} (${cp.power_kw}kW · ${cp.status})</option>`;
@@ -267,50 +329,87 @@ function populateBookingDropdowns(data) {
   }
 }
 
+function populateSessionDropdown(data) {
+  const bookings = data.activeBookings || [];
+  if (bookings.length === 0) {
+    sessionBooking.innerHTML = '<option value="">No active bookings — book a slot first</option>';
+    return;
+  }
+  sessionBooking.innerHTML = bookings
+    .map(
+      (b) =>
+        `<option value="${b.booking_id}">#${b.booking_id} · ${escapeHtml(b.customer_name)} (${escapeHtml(b.station_name)} P${b.point_no})</option>`
+    )
+    .join('');
+}
+
+function renderReceipts(data) {
+  const sessions = data.completedSessions || [];
+  receiptsCount.textContent = sessions.length;
+
+  if (sessions.length === 0) {
+    receiptsList.innerHTML = '<div class="sage-empty">No completed sessions yet.</div>';
+    return;
+  }
+
+  receiptsList.innerHTML = sessions
+    .map(
+      (s) => `
+      <div class="receipt-item">
+        <div class="receipt-left">
+          <div class="receipt-name">${escapeHtml(s.customer_name)} · ${escapeHtml(s.plate_number)}</div>
+          <div class="receipt-meta">${escapeHtml(s.station_name)} · ${s.units_kwh} kWh · ${s.is_peak_hour ? 'Peak 1.5x' : 'Off-Peak 1.0x'}</div>
+        </div>
+        <div class="receipt-amount tabular-num">${formatINR(s.total_cost)}</div>
+      </div>
+    `
+    )
+    .join('');
+}
+
 // ============================================================================
-// Booking Form & Quick Presets
+// Booking Form & Presets
 // ============================================================================
+function setPresetTime(hour, minute) {
+  const now = new Date();
+  const yyyy = now.getFullYear();
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const dd = String(now.getDate()).padStart(2, '0');
+  const hh = String(hour).padStart(2, '0');
+  const min = String(minute).padStart(2, '0');
+  bookingSlotStart.value = `${yyyy}-${mm}-${dd}T${hh}:${min}`;
+  updateSlotPreview();
+}
 
 function updateSlotPreview() {
   const val = bookingSlotStart.value;
-  slotPreviewBar.classList.remove('is-peak', 'is-offpeak');
-  if (!val) {
-    slotPreviewText.textContent = 'Select a time to preview tariff tier';
-    return;
-  }
+  if (!val) return;
   const hour = new Date(val).getHours();
-  if (hour >= 18 && hour < 22) {
-    slotPreviewBar.classList.add('is-peak');
-    slotPreviewText.textContent = 'Peak Window (18:00–22:00) · Trigger will apply 1.5x multiplier';
-  } else {
-    slotPreviewBar.classList.add('is-offpeak');
-    slotPreviewText.textContent = 'Off-Peak Window · Standard 1.0x base rate applies';
-  }
-}
-
-function setPresetTime(hour, minute) {
-  const now = new Date();
-  now.setHours(hour, minute, 0, 0);
-  bookingSlotStart.value = toLocalInputValue(now);
-  updateSlotPreview();
+  const isPeak = hour >= 18 && hour < 22;
+  slotPreviewBar.classList.toggle('is-peak', isPeak);
+  slotPreviewText.textContent = isPeak
+    ? 'Peak Window (18:00–22:00) · 1.5x multiplier applies'
+    : 'Off-Peak Window · Standard 1.0x rate applies';
 }
 
 presetOffPeak.addEventListener('click', () => setPresetTime(10, 30));
 presetPeak.addEventListener('click', () => setPresetTime(19, 30));
-bookingSlotStart.addEventListener('input', updateSlotPreview);
+bookingSlotStart.addEventListener('change', updateSlotPreview);
 
 bookingForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   hideAlert();
 
-  const [customer_id, plate_number] = bookingVehicle.value.split('|');
-  const [station_id, point_no] = bookingCharger.value.split('|');
-  const slot_start = bookingSlotStart.value;
-
-  if (!customer_id || !plate_number || !station_id || !point_no || !slot_start) {
-    showAlert('Please complete all booking fields before submitting.');
+  if (!bookingVehicle.value || !bookingCharger.value) {
+    showAlert('Please select a customer vehicle and a charging point.');
     return;
   }
+
+  const [customer_id, plate_number] = bookingVehicle.value.split('|');
+  const [station_id, point_no] = bookingCharger.value.split('|');
+
+  bookingSubmitBtn.disabled = true;
+  bookingSubmitBtn.textContent = 'Booking...';
 
   try {
     const res = await fetch(`${API_BASE}/api/bookings`, {
@@ -321,238 +420,80 @@ bookingForm.addEventListener('submit', async (e) => {
         plate_number,
         station_id: Number(station_id),
         point_no: Number(point_no),
-        slot_start
+        slot_start: bookingSlotStart.value
       })
     });
-
     const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data.error || 'Booking failed');
-    }
-
-    showAlert(
-      `Booking #${data.booking.booking_id} created at ${data.booking.station_name} (${formatDateTime(data.booking.slot_start)}). Ready in the Dynamic Billing Engine!`,
-      'success'
-    );
-    await loadDashboard();
-    sessionBookingSelect.value = String(data.booking.booking_id);
-    previewSelectedBooking();
+    if (!res.ok) throw new Error(data.error || 'Booking failed');
+    await fetchDashboard();
   } catch (err) {
     showAlert(err.message);
+  } finally {
+    bookingSubmitBtn.disabled = false;
+    bookingSubmitBtn.textContent = 'Confirm Slot Booking';
   }
 });
 
 // ============================================================================
-// Center Column: Gauge, 24h Timeline, Chart.js Revenue Chart
+// Inline Customer & Vehicle Registration
 // ============================================================================
+toggleRegisterBtn.addEventListener('click', () => {
+  registerPanel.classList.toggle('hidden');
+});
 
-function renderGaugeAndMetrics(data) {
-  const sessions = data.completedSessions;
-  const totalRev = sessions.reduce((acc, s) => acc + Number(s.total_cost || 0), 0);
-  const peakRev = sessions
-    .filter((s) => Boolean(s.is_peak_hour))
-    .reduce((acc, s) => acc + Number(s.total_cost || 0), 0);
+cancelRegisterBtn.addEventListener('click', () => {
+  registerPanel.classList.add('hidden');
+});
 
-  const peakSharePct = totalRev > 0 ? Math.round((peakRev / totalRev) * 100) : 0;
-  const circumference = 552.92;
-  const offset = circumference - (peakSharePct / 100) * circumference;
+submitRegisterBtn.addEventListener('click', async () => {
+  hideAlert();
+  const name = document.getElementById('regName').value.trim();
+  const phone = document.getElementById('regPhone').value.trim();
+  const email = document.getElementById('regEmail').value.trim();
+  const city = document.getElementById('regCity').value.trim();
+  const pincode = document.getElementById('regPincode').value.trim();
+  const plate_number = document.getElementById('regPlate').value.trim();
+  const model = document.getElementById('regModel').value.trim();
+  const connector_type = document.getElementById('regConnector').value;
 
-  gaugeProgressCircle.style.strokeDashoffset = String(offset);
-  gaugeValue.textContent = `${peakSharePct}%`;
-
-  const totalKwh = sessions.reduce((acc, s) => acc + Number(s.units_kwh || 0), 0);
-  const peakSessionsCount = sessions.filter((s) => Boolean(s.is_peak_hour)).length;
-
-  metricTotalKwh.textContent = `${totalKwh.toFixed(1)} kWh`;
-  metricPeakShare.textContent = `${peakSessionsCount} / ${sessions.length}`;
-  metricActiveBookings.textContent = String(data.activeBookings.length);
-}
-
-function renderTimeline(data) {
-  const hourCounts = new Array(24).fill(0);
-  (data.hourlyDemand || []).forEach((row) => {
-    const h = Number(row.hour_of_day);
-    if (h >= 0 && h < 24) {
-      hourCounts[h] = Number(row.bookings || 0);
-    }
-  });
-  const maxCount = Math.max(1, ...hourCounts);
-
-  timelineBars.innerHTML = hourCounts
-    .map((count, hour) => {
-      const isPeak = hour >= 18 && hour < 22;
-      const heightPct = count > 0 ? Math.max(28, Math.round((count / maxCount) * 100)) : 16;
-      const cls = [
-        't-bar',
-        isPeak ? 'peak-window' : '',
-        count > 0 ? 'has-booking' : ''
-      ]
-        .filter(Boolean)
-        .join(' ');
-      const labelHour = `${String(hour).padStart(2, '0')}:00`;
-      return `
-        <div class="t-bar-wrap" title="${labelHour} · ${count} booking(s) · ${isPeak ? 'Peak 1.5x' : 'Off-Peak 1.0x'}">
-          <div class="${cls}" style="height: ${heightPct}%"></div>
-        </div>
-      `;
-    })
-    .join('');
-}
-
-function renderStationRevenueChart(data) {
-  const stations = data.stations;
-  const sessions = data.completedSessions;
-  chartSessionsBadge.textContent = `${sessions.length} Sessions`;
-
-  const labels = stations.map((s) => s.station_name.replace(' FastCharge', '').replace(' Tech Park', ''));
-  const offPeakRev = stations.map((st) =>
-    sessions
-      .filter((s) => s.station_id === st.station_id && !s.is_peak_hour)
-      .reduce((sum, s) => sum + Number(s.total_cost || 0), 0)
-  );
-  const peakRev = stations.map((st) =>
-    sessions
-      .filter((s) => s.station_id === st.station_id && Boolean(s.is_peak_hour))
-      .reduce((sum, s) => sum + Number(s.total_cost || 0), 0)
-  );
-
-  const ctx = document.getElementById('stationRevenueChart').getContext('2d');
-  if (revenueChart) {
-    revenueChart.destroy();
-  }
-
-  revenueChart = new Chart(ctx, {
-    type: 'bar',
-    data: {
-      labels,
-      datasets: [
-        {
-          label: 'Off-Peak Revenue (₹)',
-          data: offPeakRev,
-          backgroundColor: '#6E806F',
-          borderRadius: 8,
-          barPercentage: 0.65
-        },
-        {
-          label: 'Peak 1.5x Revenue (₹)',
-          data: peakRev,
-          backgroundColor: '#D97854',
-          borderRadius: 8,
-          barPercentage: 0.65
-        }
-      ]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: {
-        legend: {
-          position: 'bottom',
-          labels: {
-            usePointStyle: true,
-            pointStyle: 'circle',
-            color: '#7A847C',
-            font: {
-              family: 'Plus Jakarta Sans',
-              size: 11,
-              weight: '600'
-            }
-          }
-        },
-        tooltip: {
-          backgroundColor: '#1E2420',
-          titleFont: { family: 'Plus Jakarta Sans' },
-          bodyFont: { family: 'Plus Jakarta Sans' },
-          callbacks: {
-            label: (ctxItem) => `${ctxItem.dataset.label}: ₹${Number(ctxItem.parsed.y).toFixed(2)}`
-          }
-        }
-      },
-      scales: {
-        x: {
-          stacked: true,
-          grid: { display: false },
-          ticks: {
-            color: '#7A847C',
-            font: { family: 'Plus Jakarta Sans', size: 11, weight: '600' }
-          }
-        },
-        y: {
-          stacked: true,
-          beginAtZero: true,
-          grid: { color: '#EDF1ED' },
-          ticks: {
-            color: '#7A847C',
-            font: { family: 'Plus Jakarta Sans', size: 11 },
-            callback: (v) => `₹${v}`
-          }
-        }
-      }
-    }
-  });
-}
-
-// ============================================================================
-// Right Column: Dynamic Peak-Hour Billing Engine (Trigger Demo)
-// ============================================================================
-
-function populateSessionBookingSelect(data) {
-  const bookings = data.activeBookings;
-  if (!bookings.length) {
-    sessionBookingSelect.innerHTML = '<option value="">No active bookings — book a slot on the left</option>';
+  if (!name || !phone || !plate_number || !model) {
+    showAlert('Please fill in Name, Phone, Plate Number, and Car Model.');
     return;
   }
 
-  const prev = sessionBookingSelect.value;
-  sessionBookingSelect.innerHTML = bookings
-    .map((b) => {
-      const peakLabel = b.is_peak_slot ? 'PEAK 1.5x' : 'OFF-PEAK 1.0x';
-      return `<option value="${b.booking_id}">#${b.booking_id} · ${escapeHtml(b.customer_name)} · ${escapeHtml(b.station_name)} (${formatDateTime(b.slot_start)} · ${peakLabel})</option>`;
-    })
-    .join('');
+  submitRegisterBtn.disabled = true;
+  submitRegisterBtn.textContent = 'Saving...';
 
-  if (prev && [...sessionBookingSelect.options].some((o) => o.value === prev)) {
-    sessionBookingSelect.value = prev;
+  try {
+    const res = await fetch(`${API_BASE}/api/customers`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, phone, email, city, pincode, plate_number, model, connector_type })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Registration failed');
+
+    registerPanel.classList.add('hidden');
+    ['regName', 'regPhone', 'regEmail', 'regCity', 'regPincode', 'regBattery', 'regPlate', 'regModel'].forEach((id) => {
+      document.getElementById(id).value = '';
+    });
+
+    await fetchDashboard();
+    bookingVehicle.value = `${data.customer_id}|${data.plate_number}`;
+  } catch (err) {
+    showAlert(err.message);
+  } finally {
+    submitRegisterBtn.disabled = false;
+    submitRegisterBtn.textContent = 'Save & Select Customer';
   }
-  previewSelectedBooking();
-}
+});
 
-function previewSelectedBooking() {
-  if (!dashboardData) return;
-  const bookingId = Number(sessionBookingSelect.value);
-  const booking = dashboardData.activeBookings.find((b) => b.booking_id === bookingId);
-
-  if (!booking) {
-    resBaseRate.textContent = '—';
-    resMultiplier.textContent = '—';
-    billingPeakBadge.textContent = 'READY';
-    billingPeakBadge.className = 'pill-badge pill-mint';
-    resFormula.textContent = 'Create or select an active booking to run trigger';
-    resTotalCost.textContent = '₹0.00';
-    return;
-  }
-
-  const units = Number(sessionUnitsInput.value || 0);
-  const baseRate = Number(booking.base_rate_per_kwh);
-  const isPeak = Boolean(booking.is_peak_slot);
-  const mult = isPeak ? Number(booking.peak_multiplier) : 1.0;
-
-  billingResultTitle.textContent = `Preview · Booking #${booking.booking_id}`;
-  resBaseRate.textContent = `₹${baseRate.toFixed(2)}/kWh`;
-  resMultiplier.textContent = isPeak ? `Yes (${mult.toFixed(1)}x)` : 'No (1.0x)';
-  billingPeakBadge.textContent = isPeak ? 'PEAK 1.5x' : 'OFF-PEAK 1.0x';
-  billingPeakBadge.className = `pill-badge ${isPeak ? 'pill-peach' : 'pill-mint'}`;
-  resFormula.textContent = `${units.toFixed(1)} kWh × ₹${baseRate.toFixed(2)} × ${mult.toFixed(1)}x (click button to execute MySQL trigger)`;
-  resTotalCost.textContent = formatINR(units * baseRate * mult);
-}
-
-sessionBookingSelect.addEventListener('change', previewSelectedBooking);
-sessionUnitsInput.addEventListener('input', previewSelectedBooking);
-
-document.querySelectorAll('.kwh-chip').forEach((chip) => {
+// ============================================================================
+// Complete Session & Billing
+// ============================================================================
+document.querySelectorAll('.unit-chip').forEach((chip) => {
   chip.addEventListener('click', () => {
-    sessionUnitsInput.value = chip.dataset.kwh;
-    previewSelectedBooking();
+    sessionUnits.value = chip.dataset.units;
   });
 });
 
@@ -560,80 +501,45 @@ sessionForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   hideAlert();
 
-  const booking_id = Number(sessionBookingSelect.value);
-  const units_kwh = Number(sessionUnitsInput.value);
-
-  if (!booking_id || !Number.isFinite(units_kwh) || units_kwh <= 0) {
-    showAlert('Select an active booking and enter a positive kWh value.');
+  if (!sessionBooking.value) {
+    showAlert('Please book a slot first, then select it here.');
     return;
   }
+
+  sessionSubmitBtn.disabled = true;
+  sessionSubmitBtn.textContent = 'Calculating...';
 
   try {
     const res = await fetch(`${API_BASE}/api/sessions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ booking_id, units_kwh })
+      body: JSON.stringify({
+        booking_id: Number(sessionBooking.value),
+        units_kwh: Number(sessionUnits.value)
+      })
     });
     const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data.error || 'Failed to complete charging session');
-    }
+    if (!res.ok) throw new Error(data.error || 'Failed to complete session');
 
     const s = data.session;
-    const isPeak = Boolean(s.is_peak_hour);
-    const appliedMult = isPeak ? Number(s.peak_multiplier) : 1.0;
-
-    billingResultTitle.textContent = `Trigger Result · Session #${s.session_id}`;
-    billingPeakBadge.textContent = isPeak ? `PEAK ${appliedMult.toFixed(1)}x` : 'OFF-PEAK 1.0x';
-    billingPeakBadge.className = `pill-badge ${isPeak ? 'pill-peach' : 'pill-mint'}`;
-    resBaseRate.textContent = `₹${Number(s.base_rate_per_kwh).toFixed(2)}/kWh`;
-    resMultiplier.textContent = isPeak ? `Yes (${appliedMult.toFixed(1)}x)` : 'No (1.0x)';
-    resFormula.textContent = `Returned by MySQL trigger trg_calculate_dynamic_bill (${Number(s.units_kwh).toFixed(2)} kWh)`;
+    triggerResultBadge.textContent = s.is_peak_hour ? 'PEAK 1.5x' : 'OFF-PEAK';
+    resBaseRate.textContent = `${formatINR(s.base_rate_per_kwh)}/kWh`;
+    resMultiplier.textContent = s.is_peak_hour ? `${s.peak_multiplier}x` : '1.0x';
+    resFormula.textContent = `${s.units_kwh} kWh × ${formatINR(s.base_rate_per_kwh)} × ${s.is_peak_hour ? s.peak_multiplier : '1.0'}x`;
     resTotalCost.textContent = formatINR(s.total_cost);
 
-    showAlert(
-      `Session #${s.session_id} completed! MySQL trigger calculated ${formatINR(s.total_cost)} (${isPeak ? 'Peak 1.5x' : 'Off-Peak 1.0x'}).`,
-      'success'
-    );
-
-    await loadDashboard();
+    await fetchDashboard();
   } catch (err) {
     showAlert(err.message);
+  } finally {
+    sessionSubmitBtn.disabled = false;
+    sessionSubmitBtn.textContent = 'Complete Session & Calculate Bill';
   }
 });
 
-function renderReceipts(data) {
-  const sessions = data.completedSessions;
-  receiptsCount.textContent = String(sessions.length);
-
-  if (!sessions.length) {
-    receiptsList.innerHTML = '<div class="sage-empty">No completed sessions yet.</div>';
-    return;
-  }
-
-  receiptsList.innerHTML = sessions
-    .map((s) => {
-      const isPeak = Boolean(s.is_peak_hour);
-      return `
-        <div class="receipt-item">
-          <div class="receipt-main">
-            <div class="receipt-title">#${s.session_id} · ${escapeHtml(s.customer_name)} (${escapeHtml(s.plate_number)})</div>
-            <div class="receipt-meta">${escapeHtml(s.station_name)} · ${Number(s.units_kwh).toFixed(1)} kWh · ${formatDateTime(s.slot_start)}</div>
-          </div>
-          <div class="receipt-right">
-            <span class="receipt-cost tabular-num">${formatINR(s.total_cost)}</span>
-            <span class="receipt-tag ${isPeak ? 'peak' : 'offpeak'}">${isPeak ? 'PEAK 1.5x' : 'OFF-PEAK 1.0x'}</span>
-          </div>
-        </div>
-      `;
-    })
-    .join('');
-}
-
 // ============================================================================
-// Viva SQL Query Runner (Q1 – Q10)
+// SQL Query Runner
 // ============================================================================
-
 async function runVivaQuery(qid) {
   activeQueryId = Number(qid);
   queryPillGrid.querySelectorAll('.query-pill').forEach((btn) => {
@@ -643,11 +549,9 @@ async function runVivaQuery(qid) {
   try {
     const res = await fetch(`${API_BASE}/api/queries/${activeQueryId}`);
     const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data.error || 'Failed to execute query');
-    }
+    if (!res.ok) throw new Error(data.error || 'Failed to execute query');
 
-    sqlQueryIdLabel.textContent = `VIVA QUERY Q${data.id}`;
+    sqlQueryIdLabel.textContent = `QUERY Q${data.id}`;
     sqlQueryTitle.textContent = data.title;
     sqlQueryDesc.textContent = data.description;
     sqlCodeBlock.textContent = data.sql;
@@ -692,6 +596,8 @@ queryPillGrid.addEventListener('click', (e) => {
   runVivaQuery(btn.dataset.qid);
 });
 
+runSqlBtn.addEventListener('click', () => runVivaQuery(activeQueryId || 1));
+
 copySqlBtn.addEventListener('click', async () => {
   try {
     await navigator.clipboard.writeText(sqlCodeBlock.textContent);
@@ -705,7 +611,7 @@ copySqlBtn.addEventListener('click', async () => {
 });
 
 // ============================================================================
-// Initialize App
+// Initialize
 // ============================================================================
 setPresetTime(19, 30);
-loadDashboard();
+fetchDashboard();

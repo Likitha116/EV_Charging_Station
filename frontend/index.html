@@ -3,289 +3,647 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>VoltGrid / EV OS — EV Charging Station Management System</title>
+  <title>VoltGrid — EV Charging Station Manager</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <link rel="stylesheet" href="style.css" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { overflow-x: hidden; max-width: 100%; }
+    .app-shell { max-width: 100%; overflow-x: hidden; }
+    .sql-output-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 1024px) {
+      .sql-output-grid { grid-template-columns: minmax(0, 1fr); }
+    }
+    .sql-code-card,
+    .sql-table-card {
+      min-width: 0;
+      max-width: 100%;
+    }
+    .sql-pre {
+      max-width: 100%;
+      overflow-x: auto;
+      white-space: pre;
+      font-size: 12.5px;
+      line-height: 1.5;
+      border-radius: 16px;
+      padding: 16px;
+    }
+    .table-scroll,
+    .table-scroll-wrap {
+      width: 100%;
+      max-width: 100%;
+      overflow-x: auto;
+      border-radius: 14px;
+    }
+    .sql-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    .sql-table th {
+      background: #F4F6F4;
+      padding: 10px 12px;
+      text-align: left;
+      white-space: nowrap;
+      border-bottom: 1px solid #E6ECE6;
+    }
+    .sql-table td {
+      padding: 10px 12px;
+      white-space: nowrap;
+      border-bottom: 1px solid #E6ECE6;
+    }
+    .topbar-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .topbar-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .nav-bar-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .bento-card {
+      padding: 20px 22px !important;
+    }
+    .main-workspace {
+      display: grid;
+      grid-template-columns: 62fr 38fr;
+      gap: 20px;
+      align-items: stretch;
+    }
+    .left-subgrid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+      align-items: stretch;
+    }
+    .left-subgrid > .bento-card,
+    .main-workspace > aside > .bento-card {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+    }
+    .charger-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .booking-form {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      flex: 1;
+    }
+    .bottom-three-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+      margin-top: 20px;
+      align-items: stretch;
+    }
+    @media (max-width: 1100px) {
+      .main-workspace,
+      .left-subgrid,
+      .bottom-three-grid { grid-template-columns: 1fr; }
+    }
+    .policy-box {
+      margin-top: auto;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: #f4f6f2;
+      border: 1px solid rgba(24, 26, 24, 0.08);
+      font-size: 0.76rem;
+      color: #5f665f;
+      line-height: 1.45;
+    }
+    .policy-box strong { color: #181a18; }
+    .card-footer-note {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(24, 26, 24, 0.08);
+      font-size: 0.75rem;
+      color: #5f665f;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-shrink: 0;
+    }
+    .step-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #181a18;
+      color: #fff;
+      font-size: 0.72rem;
+      font-weight: 700;
+      margin-right: 8px;
+      flex-shrink: 0;
+    }
+    .form-field label {
+      display: flex;
+      align-items: center;
+      font-weight: 600;
+    }
+    .bottom-three-grid {
+      display: grid;
+      grid-template-columns: 1.05fr 1.15fr 1fr;
+      gap: 20px;
+      margin-top: 20px;
+      align-items: stretch;
+    }
+    @media (max-width: 1100px) {
+      .bottom-three-grid { grid-template-columns: 1fr; }
+    }
+    .bottom-three-grid > .bento-card {
+      height: 420px;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .mini-list,
+    .receipts-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+    .mini-list::-webkit-scrollbar,
+    .receipts-list::-webkit-scrollbar {
+      width: 6px;
+    }
+    .mini-list::-webkit-scrollbar-thumb,
+    .receipts-list::-webkit-scrollbar-thumb {
+      background: rgba(24, 26, 24, 0.18);
+      border-radius: 999px;
+    }
+    .mini-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: #f7f8f5;
+      border: 1px solid rgba(24, 26, 24, 0.08);
+      gap: 10px;
+    }
+    .mini-item-title {
+      font-weight: 600;
+      font-size: 0.86rem;
+      color: #181a18;
+    }
+    .mini-item-sub {
+      font-size: 0.76rem;
+      color: #5f665f;
+      margin-top: 2px;
+    }
+    .btn-mini {
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: none;
+      background: #181a18;
+      color: #fff;
+      font-size: 0.75rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn-mini:hover { opacity: 0.88; }
+    .reg-box {
+      background: #f4f6f2;
+      border: 1px solid rgba(24, 26, 24, 0.12);
+      border-radius: 14px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .reg-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .reg-input {
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid #d1d5db;
+      font-size: 0.82rem;
+      background: #fff;
+      width: 100%;
+      box-sizing: border-box;
+    }
+    /* Crisp Sage Panel & Chips */
+    .bento-sage {
+      background: #6E806F !important;
+      color: #ffffff !important;
+    }
+    .bento-sage .eyebrow-light { color: #c7d6c9 !important; }
+    .bento-sage .title-light { color: #ffffff !important; }
+    .bento-sage .sage-desc { color: #e2ebe3 !important; font-size: 0.82rem; line-height: 1.5; margin: 4px 0 16px; }
+    .session-form { display: flex; flex-direction: column; gap: 14px; }
+    .units-input-row { display: flex; align-items: center; gap: 8px; }
+    .unit-chips { display: flex; gap: 6px; flex-shrink: 0; }
+    .bento-sage .pill-sage-tag {
+      background: rgba(255, 255, 255, 0.18) !important;
+      color: #ffffff !important;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+    }
+    .bento-sage label { color: #e2ebe3 !important; }
+    .bento-sage select,
+    .bento-sage input[type="number"] {
+      background: rgba(255, 255, 255, 0.14) !important;
+      color: #ffffff !important;
+      border: 1px solid rgba(255, 255, 255, 0.28) !important;
+    }
+    .bento-sage select option { color: #181a18; background: #fff; }
+    .unit-chip {
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      background: rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .unit-chip:hover { background: rgba(255, 255, 255, 0.25); }
+    .btn-sage-submit {
+      background: #181a18 !important;
+      color: #ffffff !important;
+      width: 100%;
+    }
+    .frosted-result {
+      background: rgba(255, 255, 255, 0.12) !important;
+      border: 1px solid rgba(255, 255, 255, 0.2) !important;
+      border-radius: 14px;
+      padding: 14px;
+      margin-top: 14px;
+    }
+    .frosted-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: #e2ebe3;
+      margin-bottom: 10px;
+    }
+    .frosted-status {
+      background: rgba(255, 255, 255, 0.2);
+      color: #fff;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+    }
+    .frosted-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .frosted-tile {
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 10px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .frosted-tile-wide {
+      grid-column: 1 / -1;
+      flex-direction: row;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .tile-label { font-size: 0.72rem; color: #c7d6c9; }
+    .tile-value { font-size: 0.95rem; font-weight: 700; color: #ffffff; }
+    .tile-sub { font-size: 0.75rem; color: #e2ebe3; display: block; }
+    .tile-total { font-size: 1.25rem; font-weight: 700; color: #ffffff; }
+    .trigger-box {
+      background: rgba(24, 26, 24, 0.28);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin-top: 12px;
+      font-size: 0.76rem;
+      color: #e2ebe3;
+      line-height: 1.45;
+    }
+    .trigger-box code {
+      font-family: 'JetBrains Mono', monospace;
+      background: rgba(255, 255, 255, 0.14);
+      padding: 1px 5px;
+      border-radius: 4px;
+      color: #fff;
+    }
+    .receipts-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .receipt-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: #f7f8f5;
+      border: 1px solid rgba(24, 26, 24, 0.08);
+      margin-bottom: 8px;
+    }
+    .receipt-name { font-size: 0.84rem; font-weight: 600; color: #181a18; }
+    .receipt-meta { font-size: 0.74rem; color: #5f665f; margin-top: 2px; }
+    .receipt-amount { font-size: 0.92rem; font-weight: 700; color: #166534; }
+    .sage-empty { font-size: 0.8rem; color: #5f665f; text-align: center; padding: 12px 0; }
+    .charger-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 10px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      border: 1px solid rgba(24, 26, 24, 0.1);
+      cursor: pointer;
+    }
+    .charger-available { background: #e6f2ea; color: #166534; border-color: #bbf7d0; }
+    .charger-occupied { background: #fbe9e4; color: #b45309; border-color: #fed7aa; cursor: default; }
+    .charger-maint { background: #f3f4f6; color: #6b7280; border-color: #e5e7eb; cursor: default; }
+    .table-scroll { overflow-x: auto; max-width: 100%; }
+    .entity-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 12px;
+    }
+    .entity-card {
+      background: #f7f8f5;
+      border: 1px solid rgba(24, 26, 24, 0.08);
+      border-radius: 12px;
+      padding: 12px;
+    }
+    .entity-card h4 { margin: 0 0 4px; font-size: 0.86rem; color: #181a18; }
+    .entity-card p { margin: 0; font-size: 0.76rem; color: #5f665f; line-height: 1.4; }
+  </style>
 </head>
 <body>
   <div class="app-shell">
-    <!-- Top Navigation Bar -->
-    <header class="topbar">
-      <div class="brand-group">
-        <div class="brand-pill">
-          <span class="brand-plus">+</span>
-          <span class="brand-name">VoltGrid</span>
-          <span class="brand-divider">/</span>
-          <span class="brand-sub">EV OS</span>
+    <!-- Top Bar -->
+    <div class="topbar-wrap">
+      <header class="topbar-row">
+        <div class="brand-group">
+          <div class="brand-pill">
+            <span class="brand-plus">+</span>
+            <span class="brand-name">VoltGrid</span>
+            <span class="brand-divider">/</span>
+            <span class="brand-sub">EV Charging</span>
+          </div>
+          <span class="db-status-pill" id="dbStatusPill">
+            <span class="status-dot"></span>
+            <span>MySQL Live</span>
+          </span>
         </div>
-        <span class="db-status-pill" id="dbStatusPill">
-          <span class="status-dot"></span>
-          <span>MySQL Live</span>
-        </span>
-      </div>
 
-      <div class="kpi-strip" id="kpiStrip">
-        <div class="kpi-chip">
-          <span class="kpi-label">Stations</span>
-          <span class="kpi-value" id="kpiStations">—</span>
+        <div class="kpi-strip">
+          <div class="kpi-chip">
+            <span class="kpi-label">Stations</span>
+            <span class="kpi-value" id="kpiStations">—</span>
+          </div>
+          <div class="kpi-chip">
+            <span class="kpi-label">Available Chargers</span>
+            <span class="kpi-value" id="kpiChargers">—</span>
+          </div>
+          <div class="kpi-chip">
+            <span class="kpi-label">Active Bookings</span>
+            <span class="kpi-value" id="kpiBookings">0</span>
+          </div>
+          <div class="kpi-chip">
+            <span class="kpi-label">Total Revenue</span>
+            <span class="kpi-value" id="kpiRevenue">₹0</span>
+          </div>
         </div>
-        <div class="kpi-chip">
-          <span class="kpi-label">Active Chargers</span>
-          <span class="kpi-value" id="kpiChargers">—</span>
-        </div>
-        <div class="kpi-chip kpi-peak">
-          <span class="kpi-label">Peak Multiplier</span>
-          <span class="kpi-value" id="kpiPeakMult">1.5x</span>
-        </div>
-        <div class="kpi-chip">
-          <span class="kpi-label">Total Revenue</span>
-          <span class="kpi-value" id="kpiRevenue">₹0</span>
-        </div>
-      </div>
+      </header>
 
-      <nav class="view-switcher" role="tablist" aria-label="Dashboard Views">
-        <button class="switch-btn active" id="tabDashboard" data-view="dashboard" role="tab" aria-selected="true">
+      <nav class="nav-bar-row" role="tablist">
+        <button class="switch-btn active" id="tabDashboard" data-view="dashboard" type="button">
           Dashboard &amp; Booking
         </button>
-        <button class="switch-btn" id="tabSqlRunner" data-view="sql-runner" role="tab" aria-selected="false">
-          Viva SQL Runner
+        <button class="switch-btn" id="tabSqlRunner" data-view="sql-runner" type="button">
+          SQL Query Runner
+        </button>
+        <button class="switch-btn" id="tabEntities" data-view="entities" type="button">
+          Staff &amp; 10 Entities
         </button>
       </nav>
-    </header>
+    </div>
 
-    <!-- Global Alert Banner (Hidden unless error/notice) -->
+    <!-- Alert Banner -->
     <div class="alert-banner hidden" id="globalAlert">
       <span id="globalAlertText"></span>
       <button class="alert-close" id="globalAlertClose" aria-label="Dismiss">&times;</button>
     </div>
 
-    <!-- VIEW 1: 3-Column Bento Grid Dashboard -->
-    <main class="bento-grid" id="viewDashboard">
-      <!-- LEFT COLUMN: Stations + Slot Booking Form -->
-      <section class="col-left">
-        <!-- Station & Charger Availability Card -->
+    <!-- VIEW 1: 62% / 38% Main Workspace -->
+    <main class="main-workspace" id="viewDashboard">
+      <!-- LEFT 62%: 2-Column Sub-Grid (Stations + Book a Slot) -->
+      <div class="left-subgrid">
         <article class="bento-card">
           <div class="card-head">
             <div>
-              <p class="eyebrow">Infrastructure</p>
-              <h2>Station &amp; Charger Availability</h2>
+              <p class="eyebrow">Step 1 · Infrastructure</p>
+              <h2>Charging Stations</h2>
             </div>
             <span class="pill-badge pill-mint" id="availableCountBadge">0 Available</span>
           </div>
+          <p style="font-size:0.78rem; color:#5f665f; margin:-6px 0 12px;">Click any <strong>Available</strong> charger to select it for booking.</p>
           <div class="station-list" id="stationList">
-            <div class="empty-state">Loading stations from MySQL...</div>
+            <div class="empty-state">Loading stations...</div>
+          </div>
+          <div class="policy-box">
+            <strong>Off-Peak 1.0x:</strong> 22:00–18:00 &nbsp;|&nbsp; <strong>Peak 1.5x:</strong> 18:00–22:00
           </div>
         </article>
 
-        <!-- Book a Charging Slot Card -->
         <article class="bento-card">
           <div class="card-head">
             <div>
-              <p class="eyebrow">Slot Reservation</p>
+              <p class="eyebrow">Step 2 · Reservation</p>
               <h2>Book a Charging Slot</h2>
             </div>
-            <span class="pill-badge pill-neutral">BOOKING</span>
+            <button type="button" class="btn-secondary-pill" id="toggleRegisterBtn" style="padding:5px 12px; font-size:0.76rem;">
+              + Register New Customer
+            </button>
           </div>
 
           <form id="bookingForm" class="booking-form">
+            <!-- Inline Registration -->
+            <div id="registerPanel" class="reg-box hidden">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <strong style="font-size:0.84rem;">Register New Customer &amp; Vehicle</strong>
+                <button type="button" id="cancelRegisterBtn" style="background:none; border:none; cursor:pointer; font-size:0.78rem; color:#5f665f;">Cancel</button>
+              </div>
+              <div class="reg-grid">
+                <input type="text" id="regName" class="reg-input" placeholder="Full Name *" />
+                <input type="text" id="regPhone" class="reg-input" placeholder="Phone Number *" />
+                <input type="email" id="regEmail" class="reg-input" placeholder="Email (optional)" />
+                <input type="text" id="regCity" class="reg-input" placeholder="City (e.g. Bengaluru)" />
+                <input type="text" id="regPincode" class="reg-input" placeholder="Pincode (e.g. 560038)" />
+                <input type="text" id="regBattery" class="reg-input" placeholder="Battery kWh (e.g. 40.5)" />
+                <input type="text" id="regPlate" class="reg-input" placeholder="Plate No * (KA-01-EV-1234)" />
+                <input type="text" id="regModel" class="reg-input" placeholder="Car Model * (Nexon EV)" />
+              </div>
+              <select id="regConnector" class="reg-input">
+                <option value="CCS2">Connector: CCS2 (Fast DC)</option>
+                <option value="Type2">Connector: Type2 (AC)</option>
+                <option value="CHAdeMO">Connector: CHAdeMO</option>
+              </select>
+              <button type="button" class="btn-primary-pill" id="submitRegisterBtn" style="padding:8px 12px; font-size:0.82rem;">
+                Save &amp; Select Customer
+              </button>
+            </div>
+
             <div class="form-field">
-              <label for="bookingVehicle">Customer &amp; Vehicle</label>
+              <label for="bookingVehicle"><span class="step-badge">1</span>Customer &amp; Vehicle</label>
               <select id="bookingVehicle" required>
                 <option value="">Select customer vehicle...</option>
               </select>
             </div>
 
             <div class="form-field">
-              <label for="bookingCharger">Station &amp; Charger Point</label>
+              <label for="bookingCharger"><span class="step-badge">2</span>Station &amp; Charger Point</label>
               <select id="bookingCharger" required>
                 <option value="">Select charging point...</option>
               </select>
             </div>
 
             <div class="form-field">
-              <label for="bookingSlotStart">Slot Start Date &amp; Time</label>
+              <label for="bookingSlotStart"><span class="step-badge">3</span>Start Date &amp; Time</label>
               <input type="datetime-local" id="bookingSlotStart" required />
             </div>
 
             <div class="preset-row">
-              <span class="preset-label">Quick Viva Presets:</span>
+              <span class="preset-label">Quick Time Presets:</span>
               <div class="preset-buttons">
-                <button type="button" class="preset-btn preset-offpeak" id="presetOffPeak">
-                  10:30 AM (Off-Peak)
-                </button>
-                <button type="button" class="preset-btn preset-peak" id="presetPeak">
-                  07:30 PM (Peak 1.5x)
-                </button>
+                <button type="button" class="preset-btn preset-offpeak" id="presetOffPeak">10:30 AM (Off-Peak 1.0x)</button>
+                <button type="button" class="preset-btn preset-peak" id="presetPeak">07:30 PM (Peak 1.5x)</button>
               </div>
             </div>
 
             <div class="slot-preview-bar" id="slotPreviewBar">
               <span class="slot-preview-dot"></span>
-              <span id="slotPreviewText">Select a time to preview tariff tier</span>
+              <span id="slotPreviewText">Select a time to preview tariff</span>
             </div>
 
-            <button type="submit" class="btn-primary-pill" id="bookingSubmitBtn">
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+              <div class="form-field">
+                <label for="bookingTarget"><span class="step-badge">4</span>Charging Goal</label>
+                <select id="bookingTarget">
+                  <option value="Full Charge (100%)">Full Charge (100%)</option>
+                  <option value="Fast Top-Up (80%)">Fast Top-Up (80%)</option>
+                  <option value="Quick Boost (30 mins)">Quick Boost (30 mins)</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label for="bookingPayment"><span class="step-badge">5</span>Payment Mode</label>
+                <select id="bookingPayment">
+                  <option value="UPI / QR Pay">UPI / QR Pay</option>
+                  <option value="Credit / Debit Card">Credit / Debit Card</option>
+                  <option value="EV Wallet">EV Wallet</option>
+                </select>
+              </div>
+            </div>
+
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+              <div class="form-field">
+                <label for="bookingDuration"><span class="step-badge">6</span>Est. Duration</label>
+                <select id="bookingDuration">
+                  <option value="30 mins">30 mins</option>
+                  <option value="1 hour" selected>1 hour</option>
+                  <option value="2 hours">2 hours</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label for="bookingNotify"><span class="step-badge">7</span>Slot Alerts</label>
+                <select id="bookingNotify">
+                  <option value="SMS + WhatsApp">SMS + WhatsApp</option>
+                  <option value="Email Only">Email Only</option>
+                  <option value="No Alerts">No Alerts</option>
+                </select>
+              </div>
+            </div>
+
+            <button type="submit" class="btn-primary-pill" id="bookingSubmitBtn" style="margin-top:auto;">
               Confirm Slot Booking
             </button>
           </form>
         </article>
-      </section>
+      </div>
 
-      <!-- CENTER COLUMN: Radial Gauge, 24h Peak Timeline, Revenue Chart -->
-      <section class="col-center">
-        <!-- Hero Circular Radial Gauge Card -->
-        <article class="bento-card hero-gauge-card">
+      <!-- RIGHT 38%: Sage Green Billing Card -->
+      <aside>
+        <article class="bento-card bento-sage">
           <div class="card-head">
             <div>
-              <p class="eyebrow">Tariff &amp; Load Telemetry</p>
-              <h2>Peak-Hour Revenue Share</h2>
+              <p class="eyebrow eyebrow-light">Step 3 · Billing &amp; Trigger</p>
+              <h2 class="title-light">Complete Session &amp; Pay</h2>
             </div>
-            <span class="pill-badge pill-peach" id="peakWindowBadge">6 PM – 10 PM Peak</span>
+            <span class="pill-badge pill-sage-tag">AUTO BILLING</span>
           </div>
 
-          <div class="gauge-wrap">
-            <div class="radial-gauge">
-              <svg viewBox="0 0 220 220" class="gauge-svg" aria-hidden="true">
-                <defs>
-                  <linearGradient id="sageRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stop-color="#A8BCA9" />
-                    <stop offset="100%" stop-color="#6E806F" />
-                  </linearGradient>
-                  <filter id="ringGlow" x="-20%" y="-20%" width="140%" height="140%">
-                    <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#8FA691" flood-opacity="0.35" />
-                  </filter>
-                </defs>
-                <circle class="gauge-track" cx="110" cy="110" r="88" />
-                <circle
-                  class="gauge-progress"
-                  id="gaugeProgressCircle"
-                  cx="110"
-                  cy="110"
-                  r="88"
-                  stroke="url(#sageRingGrad)"
-                  filter="url(#ringGlow)"
-                />
-              </svg>
-              <div class="gauge-center">
-                <span class="gauge-percent tabular-num" id="gaugeValue">0%</span>
-                <span class="gauge-caption" id="gaugeCaption">Peak Revenue Share</span>
-              </div>
-            </div>
-
-            <div class="gauge-metrics">
-              <div class="mini-metric">
-                <span class="mini-label">Total Energy</span>
-                <span class="mini-val tabular-num" id="metricTotalKwh">0 kWh</span>
-              </div>
-              <div class="mini-metric">
-                <span class="mini-label">Peak Sessions</span>
-                <span class="mini-val tabular-num" id="metricPeakShare">0 / 0</span>
-              </div>
-              <div class="mini-metric">
-                <span class="mini-label">Active Bookings</span>
-                <span class="mini-val tabular-num" id="metricActiveBookings">0</span>
-              </div>
-            </div>
-          </div>
-        </article>
-
-        <!-- 24-Hour Peak Window Timeline Card -->
-        <article class="bento-card timeline-card">
-          <div class="card-head">
-            <div>
-              <p class="eyebrow">Dynamic Tariff Schedule</p>
-              <h2>24-Hour Peak Window Timeline</h2>
-            </div>
-            <div class="timeline-legend">
-              <span class="legend-item"><i class="dot-sage"></i>Off-Peak 1.0x</span>
-              <span class="legend-item"><i class="dot-terracotta"></i>Peak 1.5x (18:00–22:00)</span>
-            </div>
-          </div>
-          <div class="timeline-bars" id="timelineBars" aria-label="24-hour booking distribution"></div>
-          <div class="timeline-axis">
-            <span>00:00</span>
-            <span>06:00</span>
-            <span>12:00</span>
-            <span class="axis-peak">18:00 – 22:00 Peak</span>
-            <span>23:00</span>
-          </div>
-        </article>
-
-        <!-- Chart.js Station Revenue Chart Card -->
-        <article class="bento-card chart-card">
-          <div class="card-head">
-            <div>
-              <p class="eyebrow">vw_station_summary</p>
-              <h2>Revenue by Charging Station</h2>
-            </div>
-            <span class="pill-badge pill-mint" id="chartSessionsBadge">0 Sessions</span>
-          </div>
-          <div class="chart-container">
-            <canvas id="stationRevenueChart"></canvas>
-          </div>
-        </article>
-      </section>
-
-      <!-- RIGHT COLUMN: Deep Sage Green Dynamic Peak-Hour Billing Engine -->
-      <aside class="col-right">
-        <article class="sage-hero-card">
-          <div class="sage-head">
-            <div>
-              <p class="sage-eyebrow">MySQL Trigger Engine</p>
-              <h2>Dynamic Peak-Hour Billing</h2>
-            </div>
-            <span class="sage-trigger-chip">trg_calculate_dynamic_bill</span>
-          </div>
-
-          <p class="sage-subtitle">
-            Complete an active booking below. Inserting into <code>CHARGING_SESSION</code> fires the MySQL
-            <code>BEFORE INSERT</code> trigger to evaluate peak hours and compute the final bill.
+          <p class="sage-desc">
+            Pick an active booking, enter energy used (kWh), and complete the session. The MySQL trigger automatically calculates Peak (1.5x) or Off-Peak (1.0x) billing.
           </p>
 
-          <form id="sessionForm" class="sage-form">
-            <div class="sage-field">
-              <label for="sessionBookingSelect">Active Booking Slot</label>
-              <select id="sessionBookingSelect" required>
-                <option value="">No active bookings available</option>
+          <form id="sessionForm" class="session-form">
+            <div class="form-field form-field-light">
+              <label for="sessionBooking">Select Active Booking</label>
+              <select id="sessionBooking" required>
+                <option value="">No active bookings — book a slot first</option>
               </select>
             </div>
 
-            <div class="sage-field">
-              <label for="sessionUnitsInput">Energy Consumed (units_kwh)</label>
-              <div class="kwh-input-row">
-                <input
-                  type="number"
-                  id="sessionUnitsInput"
-                  min="0.5"
-                  max="500"
-                  step="0.1"
-                  value="30"
-                  placeholder="e.g. 35.5"
-                  required
-                />
-                <div class="kwh-quick-chips">
-                  <button type="button" class="kwh-chip" data-kwh="20">20</button>
-                  <button type="button" class="kwh-chip" data-kwh="35">35</button>
-                  <button type="button" class="kwh-chip" data-kwh="50">50</button>
+            <div class="form-field form-field-light">
+              <label for="sessionUnits">Energy Consumed (kWh)</label>
+              <div class="units-input-row">
+                <input type="number" id="sessionUnits" min="1" max="200" step="0.5" value="30" required />
+                <div class="unit-chips">
+                  <button type="button" class="unit-chip" data-units="20">20</button>
+                  <button type="button" class="unit-chip" data-units="35">35</button>
+                  <button type="button" class="unit-chip" data-units="50">50</button>
                 </div>
               </div>
             </div>
 
-            <button type="submit" class="sage-submit-btn" id="sessionSubmitBtn">
-              Complete Session &amp; Run Trigger
+            <button type="submit" class="btn-primary-pill btn-sage-submit" id="sessionSubmitBtn">
+              Complete Session &amp; Calculate Bill
             </button>
           </form>
 
-          <!-- Trigger Output Frosted Tiles -->
-          <div class="billing-result-panel" id="billingResultPanel">
-            <div class="billing-result-header">
-              <span id="billingResultTitle">Live Trigger Breakdown</span>
-              <span class="pill-badge pill-mint" id="billingPeakBadge">READY</span>
+          <div class="frosted-result">
+            <div class="frosted-head">
+              <span>Last Bill Breakdown</span>
+              <span class="frosted-status" id="triggerResultBadge">READY</span>
             </div>
-
             <div class="frosted-grid">
               <div class="frosted-tile">
                 <span class="tile-label">Base Rate</span>
@@ -297,7 +655,7 @@
               </div>
               <div class="frosted-tile frosted-tile-wide">
                 <div class="tile-wide-left">
-                  <span class="tile-label">Trigger-Computed Total Cost</span>
+                  <span class="tile-label">Total Cost</span>
                   <span class="tile-sub" id="resFormula">Select a booking &amp; complete session</span>
                 </div>
                 <span class="tile-total tabular-num" id="resTotalCost">₹0.00</span>
@@ -305,21 +663,61 @@
             </div>
           </div>
 
-          <!-- Recent Session Receipts -->
-          <div class="receipts-section">
-            <div class="receipts-head">
-              <h3>Recent Session Receipts</h3>
-              <span id="receiptsCount" class="receipts-count">0</span>
-            </div>
-            <div class="receipts-list" id="receiptsList">
-              <div class="sage-empty">Loading receipts...</div>
-            </div>
+          <div class="trigger-box">
+            <strong>MySQL Trigger:</strong> <code>trg_calculate_dynamic_bill</code><br />
+            Fires <code>BEFORE INSERT</code> on <code>CHARGING_SESSION</code>: if slot hour is <strong>18:00–22:00</strong>, applies <strong>1.5x Peak</strong>; otherwise <strong>1.0x Off-Peak</strong>.
           </div>
         </article>
       </aside>
     </main>
 
-    <!-- VIEW 2: Viva SQL Query Runner -->
+    <!-- Bottom 3-Column Equal-Height Row -->
+    <section class="bottom-three-grid" aria-label="Customers, Active Bookings, and Recent Receipts">
+      <article class="bento-card">
+        <div class="card-head">
+          <div>
+            <p class="eyebrow">Directory</p>
+            <h2>Registered Customers</h2>
+          </div>
+          <span class="pill-badge pill-neutral" id="customerCountBadge">0</span>
+        </div>
+        <div class="mini-list" id="customerList">
+          <div class="empty-state">Loading customers...</div>
+        </div>
+        <div class="card-footer-note" id="customerSummaryFooter">
+          <span>0 registered vehicles</span>
+          <span>Connectors: —</span>
+        </div>
+      </article>
+
+      <article class="bento-card">
+        <div class="card-head">
+          <div>
+            <p class="eyebrow">Currently Booked</p>
+            <h2>Active Bookings</h2>
+          </div>
+          <span class="pill-badge pill-neutral" id="activeBookingsBadge">0</span>
+        </div>
+        <div class="mini-list" id="activeBookingsList">
+          <div class="empty-state">No active bookings yet. Book a slot above!</div>
+        </div>
+      </article>
+
+      <article class="bento-card">
+        <div class="card-head">
+          <div>
+            <p class="eyebrow">Completed Sessions</p>
+            <h2>Recent Receipts</h2>
+          </div>
+          <span id="receiptsCount" class="pill-badge pill-neutral">0</span>
+        </div>
+        <div class="receipts-list" id="receiptsList">
+          <div class="sage-empty">No completed sessions yet.</div>
+        </div>
+      </article>
+    </section>
+
+    <!-- VIEW 2: SQL Query Runner -->
     <section class="sql-runner-view hidden" id="viewSqlRunner">
       <article class="bento-card sql-selector-card">
         <div class="card-head">
@@ -351,7 +749,10 @@
               <p class="eyebrow" id="sqlQueryIdLabel">QUERY 1</p>
               <h2 id="sqlQueryTitle">Select a query above</h2>
             </div>
-            <button class="btn-secondary-pill" id="copySqlBtn" type="button">Copy SQL</button>
+            <div style="display:flex; gap:8px; align-items:center;">
+              <button class="btn-secondary-pill" id="runSqlBtn" type="button" style="background:#181a18; color:#fff; border-color:transparent;">Run Query</button>
+              <button class="btn-secondary-pill" id="copySqlBtn" type="button">Copy SQL</button>
+            </div>
           </div>
           <p class="sql-desc" id="sqlQueryDesc"></p>
           <pre class="sql-pre"><code id="sqlCodeBlock">SELECT ...</code></pre>
@@ -366,10 +767,58 @@
             <span class="pill-badge pill-neutral" id="sqlRowCountBadge">0 rows</span>
           </div>
           <div class="table-scroll" id="sqlResultTableWrap">
-            <div class="empty-state">Click any query pill to run against MySQL.</div>
+            <div class="empty-state">Click any query pill or "Run Query" to execute against MySQL.</div>
           </div>
         </article>
       </div>
+    </section>
+    <!-- VIEW 3: Staff & 10 DBMS Entities -->
+    <section class="sql-runner-view hidden" id="viewEntities">
+      <article class="bento-card">
+        <div class="card-head">
+          <div>
+            <p class="eyebrow">Operations</p>
+            <h2>Station Staff &amp; Employees</h2>
+          </div>
+          <span class="pill-badge pill-mint">EMPLOYEE</span>
+        </div>
+        <div class="entity-grid">
+          <div class="entity-card">
+            <h4>Karthik Rao · Station Manager</h4>
+            <p>Indiranagar Hub · Shift: 08:00–16:00<br />Phone: 98450-10101</p>
+          </div>
+          <div class="entity-card">
+            <h4>Meera Nair · EV Technician</h4>
+            <p>Koramangala FastCharge · Shift: 10:00–18:00<br />Phone: 98802-20202</p>
+          </div>
+          <div class="entity-card">
+            <h4>Suresh Babu · Night Operator</h4>
+            <p>Whitefield Tech Park · Shift: 16:00–00:00<br />Phone: 99001-30303</p>
+          </div>
+        </div>
+      </article>
+
+      <article class="bento-card" style="margin-top:20px;">
+        <div class="card-head">
+          <div>
+            <p class="eyebrow">DBMS Viva Reference</p>
+            <h2>10 Core Entities in EV Charging System</h2>
+          </div>
+          <span class="pill-badge pill-neutral">10 ENTITIES</span>
+        </div>
+        <div class="entity-grid">
+          <div class="entity-card"><h4>1. CUSTOMER</h4><p>Stores driver name, phone, email, city, and pincode.</p></div>
+          <div class="entity-card"><h4>2. VEHICLE (Weak Entity)</h4><p>Dependent on CUSTOMER; stores plate_number, model, connector_type.</p></div>
+          <div class="entity-card"><h4>3. CHARGING_STATION</h4><p>Station name, location, base_rate_per_kwh, peak_multiplier.</p></div>
+          <div class="entity-card"><h4>4. CHARGING_POINT</h4><p>Individual charger points (P1, P2), power_kw, status.</p></div>
+          <div class="entity-card"><h4>5. BOOKING</h4><p>Links CUSTOMER + VEHICLE to a CHARGING_POINT at slot_start.</p></div>
+          <div class="entity-card"><h4>6. CHARGING_SESSION</h4><p>Completed session with units_kwh, is_peak_hour, total_cost.</p></div>
+          <div class="entity-card"><h4>7. EMPLOYEE</h4><p>Station managers, technicians, and shift operators.</p></div>
+          <div class="entity-card"><h4>8. TARIFF_PLAN</h4><p>Off-Peak (1.0x) and Peak Window (18:00–22:00, 1.5x) rules.</p></div>
+          <div class="entity-card"><h4>9. PAYMENT</h4><p>Tracks UPI/Card payment status and receipt_no per session.</p></div>
+          <div class="entity-card"><h4>10. MAINTENANCE_LOG</h4><p>Records charger downtime and technician service notes.</p></div>
+        </div>
+      </article>
     </section>
   </div>
 

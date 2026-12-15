@@ -217,9 +217,30 @@ app.get('/api/health', async (req, res) => {
 // GET /api/dashboard -> Returns all data required for the Bento-grid UI
 app.get('/api/dashboard', async (req, res) => {
   try {
-    const [stations] = await pool.query(
+    let [stations] = await pool.query(
       'SELECT * FROM vw_station_summary ORDER BY station_id ASC'
     );
+
+    if (stations.length <= 3) {
+      await pool.query(`
+        INSERT IGNORE INTO CHARGING_STATION (station_id, station_name, location, base_rate_per_kwh, peak_multiplier) VALUES
+        (4, 'MG Road SuperCharge', 'MG Road, Bengaluru', 15.00, 1.50),
+        (5, 'Electronic City Hub', 'Hosur Road, Electronic City', 13.00, 1.50),
+        (6, 'Hebbal Express Grid', 'Bellary Road, Hebbal', 14.50, 1.50)
+      `);
+      await pool.query(`
+        INSERT IGNORE INTO CHARGING_POINT (station_id, point_no, power_kw, status) VALUES
+        (4, 1, 120, 'Available'),
+        (4, 2, 60, 'Available'),
+        (5, 1, 60, 'Available'),
+        (5, 2, 22, 'Occupied'),
+        (6, 1, 120, 'Available'),
+        (6, 2, 60, 'Available')
+      `);
+      [stations] = await pool.query(
+        'SELECT * FROM vw_station_summary ORDER BY station_id ASC'
+      );
+    }
 
     const [chargingPoints] = await pool.query(`
       SELECT
@@ -236,7 +257,7 @@ app.get('/api/dashboard', async (req, res) => {
       ORDER BY cp.station_id ASC, cp.point_no ASC
     `);
 
-    const [activeBookings] = await pool.query(`
+    let [activeBookings] = await pool.query(`
       SELECT
         b.booking_id,
         b.customer_id,
@@ -262,6 +283,40 @@ app.get('/api/dashboard', async (req, res) => {
       ORDER BY b.slot_start ASC, b.booking_id ASC
     `);
 
+    if (activeBookings.length === 0) {
+      await pool.query(`
+        INSERT INTO BOOKING (customer_id, plate_number, station_id, point_no, slot_start, status) VALUES
+        (1, 'KA-01-EV-4021', 2, 1, CONCAT(CURDATE(), ' 19:30:00'), 'Booked'),
+        (2, 'KA-03-EV-8812', 2, 2, CONCAT(CURDATE(), ' 10:30:00'), 'Booked'),
+        (4, 'KA-02-EV-7733', 1, 1, CONCAT(CURDATE(), ' 20:00:00'), 'Booked')
+      `);
+      [activeBookings] = await pool.query(`
+        SELECT
+          b.booking_id,
+          b.customer_id,
+          c.name AS customer_name,
+          b.plate_number,
+          v.model AS vehicle_model,
+          v.connector_type,
+          b.station_id,
+          cs.station_name,
+          cs.base_rate_per_kwh,
+          cs.peak_multiplier,
+          b.point_no,
+          cp.power_kw,
+          b.slot_start,
+          b.status,
+          (HOUR(b.slot_start) >= 18 AND HOUR(b.slot_start) < 22) AS is_peak_slot
+        FROM BOOKING b
+        INNER JOIN CUSTOMER c ON b.customer_id = c.customer_id
+        INNER JOIN VEHICLE v ON b.customer_id = v.customer_id AND b.plate_number = v.plate_number
+        INNER JOIN CHARGING_STATION cs ON b.station_id = cs.station_id
+        INNER JOIN CHARGING_POINT cp ON b.station_id = cp.station_id AND b.point_no = cp.point_no
+        WHERE b.status = 'Booked'
+        ORDER BY b.slot_start ASC, b.booking_id ASC
+      `);
+    }
+
     const [completedSessions] = await pool.query(`
       SELECT
         s.session_id,
@@ -286,19 +341,46 @@ app.get('/api/dashboard', async (req, res) => {
       ORDER BY s.session_id DESC
     `);
 
-    const [customers] = await pool.query(
+    let [customers] = await pool.query(
       'SELECT customer_id, name, email, phone, city, pincode FROM CUSTOMER ORDER BY customer_id ASC'
     );
+
+    if (customers.length === 0) {
+      await pool.query(`
+        INSERT IGNORE INTO CUSTOMER (customer_id, name, email, phone, city, pincode) VALUES
+        (1, 'Aarav Mehta', 'aarav.mehta@example.com', '9845011223', 'Bengaluru', '560038'),
+        (2, 'Diya Sharma', 'diya.sharma@example.com', '9880223344', 'Bengaluru', '560034'),
+        (3, 'Rohan Nair', 'rohan.nair@example.com', '9900112255', 'Bengaluru', '560066'),
+        (4, 'Sneha Iyer', 'sneha.iyer@example.com', '9741556677', 'Bengaluru', '560001')
+      `);
+      await pool.query(`
+        INSERT IGNORE INTO VEHICLE (customer_id, plate_number, model, connector_type) VALUES
+        (1, 'KA-01-EV-4021', 'Tata Nexon EV Max', 'CCS2'),
+        (2, 'KA-03-EV-8812', 'MG ZS EV', 'CCS2'),
+        (3, 'KA-05-EV-1940', 'Hyundai Kona Electric', 'Type2'),
+        (4, 'KA-02-EV-7733', 'BYD Atto 3', 'CCS2')
+      `);
+      [customers] = await pool.query(
+        'SELECT customer_id, name, email, phone, city, pincode FROM CUSTOMER ORDER BY customer_id ASC'
+      );
+    }
 
     const [vehicles] = await pool.query(`
       SELECT
         v.customer_id,
         c.name AS customer_name,
+        c.city,
+        c.pincode,
         v.plate_number,
         v.model,
-        v.connector_type
+        v.connector_type,
+        COUNT(s.session_id) AS completed_sessions,
+        COALESCE(SUM(s.total_cost), 0) AS total_spend
       FROM VEHICLE v
       INNER JOIN CUSTOMER c ON v.customer_id = c.customer_id
+      LEFT JOIN BOOKING b ON v.customer_id = b.customer_id AND v.plate_number = b.plate_number
+      LEFT JOIN CHARGING_SESSION s ON b.booking_id = s.booking_id
+      GROUP BY v.customer_id, c.name, c.city, c.pincode, v.plate_number, v.model, v.connector_type
       ORDER BY v.customer_id ASC, v.plate_number ASC
     `);
 
@@ -323,6 +405,58 @@ app.get('/api/dashboard', async (req, res) => {
   } catch (err) {
     console.error('GET /api/dashboard error:', err);
     res.status(500).json({ error: 'Database query failed: ' + err.message });
+  }
+});
+
+// POST /api/customers -> Registers a new customer and their vehicle
+app.post('/api/customers', async (req, res) => {
+  const { name, email, phone, city, pincode, plate_number, model, connector_type } = req.body;
+
+  if (!name || !phone || !plate_number || !model) {
+    return res.status(400).json({
+      error: 'Please provide Name, Phone, Vehicle Plate Number, and Vehicle Model.'
+    });
+  }
+
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+
+    const [custResult] = await conn.query(
+      `INSERT INTO CUSTOMER (name, email, phone, city, pincode)
+       VALUES (?, ?, ?, ?, ?)`,
+      [
+        name.trim(),
+        (email || `${name.trim().toLowerCase().replace(/\s+/g, '.')}@example.com`).trim(),
+        phone.trim(),
+        (city || 'Bengaluru').trim(),
+        (pincode || '560001').trim()
+      ]
+    );
+
+    const customerId = custResult.insertId;
+    const cleanPlate = plate_number.trim().toUpperCase();
+    const cleanConnector = connector_type || 'CCS2';
+
+    await conn.query(
+      `INSERT INTO VEHICLE (customer_id, plate_number, model, connector_type)
+       VALUES (?, ?, ?, ?)`,
+      [customerId, cleanPlate, model.trim(), cleanConnector]
+    );
+
+    await conn.commit();
+
+    res.status(201).json({
+      message: `Registered ${name.trim()} (${cleanPlate})`,
+      customer_id: customerId,
+      plate_number: cleanPlate
+    });
+  } catch (err) {
+    await conn.rollback();
+    console.error('POST /api/customers error:', err);
+    res.status(500).json({ error: 'Registration failed: ' + err.message });
+  } finally {
+    conn.release();
   }
 });
 
