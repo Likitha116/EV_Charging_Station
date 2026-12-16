@@ -19,7 +19,8 @@ const dbConfig = {
   waitForConnections: true,
   connectionLimit: 10,
   queueLimit: 0,
-  decimalNumbers: true
+  decimalNumbers: true,
+  allowPublicKeyRetrieval: true
 };
 
 const pool = mysql.createPool(dbConfig);
@@ -32,13 +33,52 @@ const frontendPath = path.join(__dirname, '..', 'frontend');
 app.use(express.static(frontendPath));
 
 // ============================================================================
-// 10 Viva SQL Queries Registry (Matches database.sql)
+// 10 Viva SQL Queries Registry (Syllabus-Aligned DDL, Trigger, View & Queries)
 // ============================================================================
 const VIVA_QUERIES = {
   1: {
     id: 1,
-    title: '4-Table INNER JOIN — Session Receipts',
-    description: 'Session receipt combining CHARGING_SESSION, BOOKING, CUSTOMER, VEHICLE, and CHARGING_STATION with peak tariff flag.',
+    title: 'CREATE Strong Entity — CUSTOMER DDL',
+    description: 'Displays the live MySQL DDL statement used to create the CUSTOMER strong entity table with PRIMARY KEY and UNIQUE constraints.',
+    sql: `SHOW CREATE TABLE CUSTOMER;`
+  },
+  2: {
+    id: 2,
+    title: 'CREATE Weak Entity — VEHICLE DDL (Composite PK + Cascade)',
+    description: 'Displays the DDL for the weak entity VEHICLE, showing its composite primary key (customer_id, plate_number) and ON DELETE CASCADE foreign key.',
+    sql: `SHOW CREATE TABLE VEHICLE;`
+  },
+  3: {
+    id: 3,
+    title: 'Dynamic Billing Trigger — trg_calculate_dynamic_bill',
+    description: 'Inspects the BEFORE INSERT trigger on CHARGING_SESSION that evaluates peak hours (18:00–22:00) and computes total_cost automatically.',
+    sql: `SHOW CREATE TRIGGER trg_calculate_dynamic_bill;`
+  },
+  4: {
+    id: 4,
+    title: 'SQL View — vw_station_summary Ranked by Revenue',
+    description: 'Queries the pre-defined vw_station_summary database view sorted by total revenue descending.',
+    sql: `SELECT *
+FROM vw_station_summary
+ORDER BY total_revenue DESC;`
+  },
+  5: {
+    id: 5,
+    title: 'SELECT Trigger Bills — Peak vs. Off-Peak Sessions',
+    description: 'Displays all trigger-computed charging session bills along with their applied tariff window (1.5x Peak vs. 1.0x Off-Peak).',
+    sql: `SELECT
+    session_id,
+    booking_id,
+    units_kwh,
+    CASE WHEN is_peak_hour THEN 'Peak (1.5x)' ELSE 'Off-Peak (1.0x)' END AS applied_tariff,
+    total_cost
+FROM CHARGING_SESSION
+ORDER BY session_id DESC;`
+  },
+  6: {
+    id: 6,
+    title: '5-Table INNER JOIN — Complete Session Receipts',
+    description: 'Joins CHARGING_SESSION, BOOKING, CUSTOMER, VEHICLE, and CHARGING_STATION to build full customer receipts.',
     sql: `SELECT
     s.session_id,
     c.name AS customer_name,
@@ -56,8 +96,8 @@ INNER JOIN VEHICLE v ON b.customer_id = v.customer_id AND b.plate_number = v.pla
 INNER JOIN CHARGING_STATION cs ON b.station_id = cs.station_id
 ORDER BY s.session_id DESC;`
   },
-  2: {
-    id: 2,
+  7: {
+    id: 7,
     title: 'GROUP BY + HAVING — High-Revenue Stations (> ₹500)',
     description: 'Aggregates completed sessions and filters stations generating total revenue strictly above ₹500.',
     sql: `SELECT
@@ -74,8 +114,8 @@ GROUP BY cs.station_id, cs.station_name, cs.location
 HAVING SUM(s.total_cost) > 500
 ORDER BY total_revenue DESC;`
   },
-  3: {
-    id: 3,
+  8: {
+    id: 8,
     title: 'Scalar Subquery — Above-Average Energy Sessions',
     description: 'Finds charging sessions that dispensed more kWh than the network-wide average session consumption.',
     sql: `SELECT
@@ -93,40 +133,8 @@ WHERE s.units_kwh > (
 )
 ORDER BY s.units_kwh DESC;`
   },
-  4: {
-    id: 4,
-    title: 'Anti-Join / NOT IN — Vehicles With Zero Bookings',
-    description: 'Identifies registered customer vehicles (weak entity) that have not made any slot booking yet.',
-    sql: `SELECT
-    v.customer_id,
-    c.name AS owner_name,
-    v.plate_number,
-    v.model,
-    v.connector_type
-FROM VEHICLE v
-INNER JOIN CUSTOMER c ON v.customer_id = c.customer_id
-WHERE (v.customer_id, v.plate_number) NOT IN (
-    SELECT customer_id, plate_number FROM BOOKING
-);`
-  },
-  5: {
-    id: 5,
-    title: 'Aggregate & CASE WHEN — Peak vs. Off-Peak Breakdown',
-    description: 'Compares session count, energy delivered, total revenue, and average bill across Peak (6 PM–10 PM) and Off-Peak windows.',
-    sql: `SELECT
-    CASE
-        WHEN is_peak_hour = TRUE THEN 'Peak Window (18:00 - 22:00)'
-        ELSE 'Off-Peak Window'
-    END AS pricing_window,
-    COUNT(session_id) AS session_count,
-    ROUND(SUM(units_kwh), 2) AS total_kwh,
-    ROUND(SUM(total_cost), 2) AS total_revenue,
-    ROUND(AVG(total_cost), 2) AS avg_bill
-FROM CHARGING_SESSION
-GROUP BY is_peak_hour;`
-  },
-  6: {
-    id: 6,
+  9: {
+    id: 9,
     title: 'LEFT JOIN + COALESCE — All Chargers Including Unused',
     description: 'Lists every charging point across all stations and total kWh dispensed, defaulting unused chargers to 0.00.',
     sql: `SELECT
@@ -143,60 +151,20 @@ LEFT JOIN CHARGING_SESSION s ON b.booking_id = s.booking_id
 GROUP BY cs.station_name, cp.station_id, cp.point_no, cp.power_kw, cp.status
 ORDER BY cp.station_id, cp.point_no;`
   },
-  7: {
-    id: 7,
-    title: 'SQL View — vw_station_summary Ranked by Revenue',
-    description: 'Queries the pre-defined vw_station_summary database view sorted by total revenue descending.',
-    sql: `SELECT *
-FROM vw_station_summary
-ORDER BY total_revenue DESC;`
-  },
-  8: {
-    id: 8,
-    title: 'Weak Entity Composite Key Lookup — Station #1 Chargers',
-    description: 'Retrieves all weak-entity CHARGING_POINT records belonging to Station 1 (Indiranagar Hub) using its composite key.',
-    sql: `SELECT
-    cs.station_id,
-    cs.station_name,
-    cp.point_no,
-    cp.power_kw,
-    cp.status
-FROM CHARGING_POINT cp
-INNER JOIN CHARGING_STATION cs ON cp.station_id = cs.station_id
-WHERE cp.station_id = 1
-ORDER BY cp.point_no;`
-  },
-  9: {
-    id: 9,
-    title: 'Date/Hour Extraction — Demand Distribution by Hour',
-    description: 'Uses HOUR(slot_start) to analyze slot demand across hours of the day and classify peak vs. off-peak hours.',
-    sql: `SELECT
-    HOUR(slot_start) AS hour_of_day,
-    CASE
-        WHEN HOUR(slot_start) >= 18 AND HOUR(slot_start) < 22 THEN 'Peak (1.5x)'
-        ELSE 'Off-Peak (1.0x)'
-    END AS tariff_window,
-    COUNT(booking_id) AS booking_count
-FROM BOOKING
-GROUP BY HOUR(slot_start), tariff_window
-ORDER BY hour_of_day ASC;`
-  },
   10: {
     id: 10,
-    title: 'Correlated Subquery — Peak-Hour Customers',
-    description: 'Uses EXISTS with a correlated subquery to find customers who have booked at least one peak-hour slot (18:00–21:59).',
+    title: 'Anti-Join (NOT IN) — Vehicles With Zero Bookings',
+    description: 'Identifies registered customer vehicles (weak entity) that have not made any slot booking yet.',
     sql: `SELECT
-    c.customer_id,
-    c.name,
-    c.email,
-    c.city
-FROM CUSTOMER c
-WHERE EXISTS (
-    SELECT 1
-    FROM BOOKING b
-    WHERE b.customer_id = c.customer_id
-      AND HOUR(b.slot_start) >= 18
-      AND HOUR(b.slot_start) < 22
+    v.customer_id,
+    c.name AS owner_name,
+    v.plate_number,
+    v.model,
+    v.connector_type
+FROM VEHICLE v
+INNER JOIN CUSTOMER c ON v.customer_id = c.customer_id
+WHERE (v.customer_id, v.plate_number) NOT IN (
+    SELECT customer_id, plate_number FROM BOOKING
 );`
   }
 };
