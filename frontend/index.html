@@ -8,6 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js"></script>
   <link rel="stylesheet" href="style.css" />
   <style>
     *, *::before, *::after { box-sizing: border-box; }
@@ -464,6 +465,9 @@
         <button class="switch-btn" id="tabEntities" data-view="entities" type="button">
           Staff &amp; 10 Entities
         </button>
+        <button class="switch-btn" id="tabAiSuite" data-view="ai-suite" type="button">
+          AI Insights &amp; Analytics
+        </button>
       </nav>
     </div>
 
@@ -599,6 +603,29 @@
                   <option value="Email Only">Email Only</option>
                   <option value="No Alerts">No Alerts</option>
                 </select>
+              </div>
+            </div>
+
+            <!-- Live AI Smart Charger Match Widget -->
+            <div class="ai-match-widget" id="aiMatchWidget">
+              <div class="ai-match-head">
+                <div>
+                  <span class="ai-match-eyebrow">AI Smart Charger Match</span>
+                  <p class="ai-match-subtitle">Find the best compatible charger and save on your charging bill.</p>
+                </div>
+                <div class="ai-match-kwh-wrap">
+                  <label for="aiTargetKwh">Target kWh</label>
+                  <input type="number" id="aiTargetKwh" min="5" max="150" step="5" value="40" />
+                </div>
+              </div>
+              <div class="ai-match-body" id="aiMatchBody">
+                <div class="ai-match-status">Select a vehicle and slot time to find the best compatible charger.</div>
+              </div>
+              <div class="ai-match-footer hidden" id="aiMatchFooter">
+                <p class="ai-match-tip" id="aiMatchTip"></p>
+                <button type="button" class="btn-apply-charger" id="applyBestChargerBtn">
+                  Apply Best Charger
+                </button>
               </div>
             </div>
 
@@ -830,6 +857,164 @@
           <div class="entity-card"><h4>10. MAINTENANCE_LOG</h4><p>Records charger downtime and technician service notes.</p></div>
         </div>
       </article>
+    </section>
+
+    <!-- VIEW 4: AI Insights & Analytics -->
+    <section class="ai-suite-view hidden" id="viewAiSuite">
+      <!-- TOP ROW: Ask VoltGrid AI Copilot -->
+      <article class="bento-card ai-copilot-card">
+        <div class="card-head">
+          <div>
+            <p class="eyebrow">Natural-Language Data Copilot</p>
+            <h2>Ask VoltGrid</h2>
+            <p class="ai-subtitle">Your EV charging data, interpreted intelligently.</p>
+          </div>
+          <span class="pill-badge pill-mint" id="copilotSourceBadge">Gemini 2.5 Flash</span>
+        </div>
+
+        <form id="copilotForm" class="copilot-input-row">
+          <input
+            type="text"
+            id="copilotQuestionInput"
+            class="copilot-input"
+            placeholder="Ask a question about stations, peak revenue, vehicles, or hourly demand..."
+            required
+          />
+          <button type="submit" class="btn-primary-pill copilot-ask-btn" id="copilotAskBtn">
+            Ask
+          </button>
+        </form>
+
+        <div class="copilot-prompts">
+          <button type="button" class="prompt-chip" data-question="Which station earned the highest revenue?">Which station earned the highest revenue?</button>
+          <button type="button" class="prompt-chip" data-question="Compare Peak vs Off-Peak revenue">Compare Peak vs Off-Peak revenue</button>
+          <button type="button" class="prompt-chip" data-question="Which vehicles have zero bookings?">Which vehicles have zero bookings?</button>
+          <button type="button" class="prompt-chip" data-question="Show hourly booking demand">Show hourly booking demand</button>
+        </div>
+
+        <div class="copilot-loading hidden" id="copilotLoading">
+          <span class="spinner-dot"></span>
+          <span>Translating question into MongoDB aggregation &amp; interpreting results...</span>
+        </div>
+
+        <div class="copilot-error hidden" id="copilotError"></div>
+
+        <div class="copilot-results-grid hidden" id="copilotResultsGrid">
+          <div class="copilot-answer-col">
+            <div class="copilot-answer-box">
+              <span class="ai-box-label">AI Insight</span>
+              <p id="copilotAnswerText"></p>
+            </div>
+            <details class="pipeline-details">
+              <summary>View MongoDB Aggregation Pipeline</summary>
+              <pre class="pipeline-pre"><code id="copilotPipelineCode"></code></pre>
+            </details>
+          </div>
+
+          <div class="copilot-chart-col">
+            <div class="copilot-chart-wrap" id="copilotChartWrap">
+              <canvas id="copilotChart"></canvas>
+            </div>
+            <div class="empty-state hidden" id="copilotEmptyState">
+              No matching records returned by MongoDB for this question.
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- MIDDLE ROW: Forecast & Station Utilization -->
+      <div class="ai-two-col-grid">
+        <article class="bento-card ai-chart-card">
+          <div class="card-head">
+            <div>
+              <p class="eyebrow">Predictive Telemetry</p>
+              <h2>AI Peak-Hour Demand &amp; Load Forecaster</h2>
+            </div>
+            <span class="pill-badge pill-peach" id="forecastSourceBadge">Peak Surge: 18:00–22:00</span>
+          </div>
+          <div class="ai-canvas-box">
+            <canvas id="forecastChart"></canvas>
+          </div>
+          <div class="ai-intel-banner" id="forecastIntelBanner">
+            <div class="intel-tile">
+              <span class="intel-label">Best Off-Peak Window</span>
+              <strong id="intelBestWindow">—</strong>
+              <p id="intelBestRationale">Loading forecast intelligence...</p>
+            </div>
+            <div class="intel-tile">
+              <span class="intel-label">Least Crowded Station</span>
+              <strong id="intelQuietStation">—</strong>
+              <p id="intelQuietSummary">Checking live charger availability...</p>
+            </div>
+          </div>
+        </article>
+
+        <article class="bento-card ai-chart-card">
+          <div class="card-head">
+            <div>
+              <p class="eyebrow">Network Load Distribution</p>
+              <h2>Station Utilization &amp; Congestion Score</h2>
+            </div>
+            <span class="pill-badge pill-neutral" id="stationCountAiBadge">6 Stations</span>
+          </div>
+          <div class="ai-canvas-box">
+            <canvas id="stationCongestionChart"></canvas>
+          </div>
+          <div class="station-mini-strip" id="stationMiniStrip"></div>
+        </article>
+      </div>
+
+      <!-- BOTTOM ROW: Peak vs Off-Peak Split & Six-Station Cost Optimizer -->
+      <div class="ai-two-col-grid">
+        <article class="bento-card ai-chart-card">
+          <div class="card-head">
+            <div>
+              <p class="eyebrow">Session Aggregation</p>
+              <h2>Peak vs Off-Peak Revenue &amp; Energy Split</h2>
+            </div>
+            <span class="pill-badge pill-mint">Live Sessions</span>
+          </div>
+          <div class="doughnut-layout">
+            <div class="doughnut-box">
+              <canvas id="peakSplitChart"></canvas>
+              <div class="doughnut-center">
+                <span class="doughnut-label">Total Revenue</span>
+                <strong class="tabular-num" id="splitTotalRevenue">₹0.00</strong>
+              </div>
+            </div>
+            <div class="split-stats-grid">
+              <div class="split-stat peak-stat">
+                <span>Peak Revenue (1.5x)</span>
+                <strong class="tabular-num" id="splitPeakRevenue">₹0.00</strong>
+                <small class="tabular-num" id="splitPeakKwh">0.0 kWh</small>
+              </div>
+              <div class="split-stat offpeak-stat">
+                <span>Off-Peak Revenue (1.0x)</span>
+                <strong class="tabular-num" id="splitOffPeakRevenue">₹0.00</strong>
+                <small class="tabular-num" id="splitOffPeakKwh">0.0 kWh</small>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <article class="bento-card ai-chart-card">
+          <div class="card-head">
+            <div>
+              <p class="eyebrow">Tariff Simulation</p>
+              <h2>Six-Station Cost Optimizer Comparison</h2>
+            </div>
+            <span class="pill-badge pill-neutral tabular-num" id="costSliderBadge">40 kWh</span>
+          </div>
+          <div class="slider-control-row">
+            <label for="costTargetSlider">Target Energy: <strong id="costSliderValue" class="tabular-num">40 kWh</strong></label>
+            <input type="range" id="costTargetSlider" min="10" max="100" step="5" value="40" />
+            <span class="slider-savings-note" id="costSavingsSummary">Calculating deterministic savings...</span>
+          </div>
+          <div class="ai-canvas-box">
+            <canvas id="costOptimizerChart"></canvas>
+          </div>
+        </article>
+      </div>
     </section>
   </div>
 
